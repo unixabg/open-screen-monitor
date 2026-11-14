@@ -446,6 +446,23 @@ check:
 	required=$$(grep -o 'DB_SCHEMA_VERSION = [0-9]*' "$(OSM_DIR)/php/Route/Admin/Upgrade.php" | grep -o '[0-9]*$$' || true)
 	[ -n "$$applied" ] && [ "$$applied" = "$$required" ] && ok "schema version $$applied" \
 		|| ko "schema version is '$$applied', code requires '$$required' (see /?route=Admin\\Upgrade)"
+	# history ids are never reused (archiving does not give them back): warn well before they run out
+	idinfo=$$(mysql -N $(DB_NAME) -e "SELECT COLUMN_TYPE, (SELECT IFNULL(MAX(id),0) FROM tbl_filter_log) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '$(DB_NAME)' AND TABLE_NAME = 'tbl_filter_log' AND COLUMN_NAME = 'id'" 2>/dev/null || true)
+	if [ -n "$$idinfo" ]; then
+		IFS=$$'\t' read -r idtype maxid <<<"$$idinfo"
+		case "$$idtype" in
+			bigint*unsigned*) limit=18446744073709551615;;
+			bigint*) limit=9223372036854775807;;
+			int*unsigned*) limit=4294967295;;
+			*) limit=2147483647;;
+		esac
+		pct=$$(awk -v m="$$maxid" -v l="$$limit" 'BEGIN{printf "%.1f", m*100/l}')
+		if awk -v p="$$pct" 'BEGIN{exit !(p >= 75)}'; then
+			ko "history ids at $$pct% of the $$idtype limit; widen them (schema 8: /?route=Admin\\Upgrade or contrib/osm-history-rebuild.sh)"
+		else
+			ok "history ids at $$pct% of the $$idtype limit"
+		fi
+	fi
 	cert=$$($(SITE_CERT_CMD) || true)
 	[ -n "$$cert" ] || cert="$(CERT_DIR)/server.cer"
 	if [ -f "$$cert" ]; then

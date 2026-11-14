@@ -5,6 +5,8 @@
 # For a table whose indexes are damaged ("Index for table 'tbl_filter_log' is corrupt"),
 # whose index builds fail, or that should give deleted space back to the disk. The new
 # table gets every index of the current schema and only as much disk as its rows need.
+# Its id column is BIGINT UNSIGNED (schema 8): history ids are never reused, so a signed INT
+# would eventually run out. When the site is at schema 7, swap records schema 8.
 #
 # Usage (as root):
 #   ./osm-history-rebuild.sh status     # where things stand; changes nothing
@@ -75,8 +77,9 @@ secondary_indexes(){ sql "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_sch
 human(){ numfmt --to=iec-i --suffix=B "$1" 2>/dev/null || echo "$1 bytes"; }
 size_of(){ human "$(sql "SELECT IFNULL(SUM(DATA_LENGTH+INDEX_LENGTH+DATA_FREE),0) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1'")"; }
 
+id_type(){ sql "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1' AND COLUMN_NAME = 'id'"; }
 status(){
-	echo "$LIVE (live): highest id $(max_id "$LIVE"), $(secondary_indexes "$LIVE") of $INDEX_COUNT indexes, $(size_of "$LIVE") on disk"
+	echo "$LIVE (live): highest id $(max_id "$LIVE") (id is $(id_type "$LIVE")), $(secondary_indexes "$LIVE") of $INDEX_COUNT indexes, $(size_of "$LIVE") on disk"
 	if exists "$NEW"; then
 		echo "$NEW (copy in progress): copied up to id $(max_id "$NEW"), $(secondary_indexes "$NEW") of $INDEX_COUNT indexes, $(size_of "$NEW") on disk"
 	else
@@ -137,6 +140,9 @@ copy)
 		# same columns as the live table; no secondary indexes yet, so the copy only
 		# appends and the indexes are built in one sorted pass afterwards
 		sql "CREATE TABLE $NEW LIKE $LIVE"
+		# history ids are never reused, so make sure they cannot run out: a signed INT stops at
+		# 2147483647 (schema 8). Instant while the table is empty.
+		sql "ALTER TABLE $NEW MODIFY id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT"
 		for INDEX_NAME in $(sql "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$NEW' AND INDEX_NAME <> 'PRIMARY'"); do
 			sql "ALTER TABLE $NEW DROP INDEX \`$INDEX_NAME\`"
 		done
@@ -223,6 +229,12 @@ swap)
 	else
 		echo "  THE COUNTS DIFFER by $(( IN_OLD - IN_NEW )). $OLD still holds everything; do not drop it until this is understood."
 		echo "  (a row the damaged table returned twice is counted twice there and kept once here)"
+	fi
+	# the swapped-in table has the wide id of schema 8; record that when 8 is the next step
+	if [ "$(sql "SELECT value FROM tbl_config WHERE name = 'dbSchemaVersion'")" = 7 ] \
+		&& id_type "$LIVE" | grep -qi '^bigint.*unsigned'; then
+		sql "UPDATE tbl_config SET value = '8' WHERE name = 'dbSchemaVersion'" \
+			&& echo "Recorded schema version 8 (history ids are now BIGINT UNSIGNED)"
 	fi
 	sql "INSERT INTO tbl_log SET timestamp = NOW(), ip = '', username = 'osm-history-rebuild', type = 'history.rebuild', targetid = 'swap', data = '{\"old\":$IN_OLD,\"new\":$IN_NEW}'" \
 		|| echo "osm-history-rebuild: warning: could not write the history.rebuild entry to tbl_log" >&2

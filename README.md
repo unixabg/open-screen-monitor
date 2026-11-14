@@ -579,6 +579,16 @@ make check
   example by certbot's nginx plugin) is detected: its certificate is used and checked, and no
   self signed one is made. If the schema version changed, sign in as an admin and open
   `/?route=Admin\Upgrade`. (`make upgrade` only replaces the code.)
+- Schema 8 widens the browsing history ids (`tbl_filter_log.id`) from `INT` to
+  `BIGINT UNSIGNED`. Ids are never reused, even after old history is archived, and a signed
+  `INT` stops at 2,147,483,647; `make check` shows how much is used and warns from 75%.
+  New installs start with the wide column. On an existing install, choose one:
+  - **The Upgrade page step** copies the table online, with the site running (MariaDB 11.2 or
+    later, as on Debian trixie). It needs free disk for a second copy of `tbl_filter_log` and can
+    take hours on a large table; run it in `screen` or `tmux`. An older MariaDB refuses it at once
+    without changing anything.
+  - **`contrib/osm-history-rebuild.sh`** (`copy`, then `swap`) works on any MariaDB version and
+    records schema 8 itself when it swaps; see contrib/README.md.
 - `make uninstall` removes the code and nginx site but keeps data and database.
   `make purge CONFIRM=yes` also deletes `/var/www/osm-data` and the database. It keeps a
   Let's Encrypt certificate, because Let's Encrypt limits how many certificates for the same

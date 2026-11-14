@@ -370,6 +370,11 @@ MariaDB reports `Index for table 'tbl_filter_log' is corrupt`, when an index bui
 table keeps failing, or to hand the space of archived history back to the disk. The new
 table has every index of the current schema and takes only the disk its rows need.
 
+It is also the way to **widen the history ids** (schema 8) on any MariaDB version: the new
+table's `id` is `BIGINT UNSIGNED`, and when the site is at schema 7, `swap` records schema 8.
+Ids are never reused, even after `osm-archive.sh` removes old days, and a signed `INT` stops at
+2,147,483,647; `make check` reports how much of the limit is used and warns from 75%.
+
 ```bash
 ./osm-history-rebuild.sh status     # where things stand; changes nothing
 ./osm-history-rebuild.sh copy       # 1. copy the rows into tbl_filter_log_new, build its indexes
