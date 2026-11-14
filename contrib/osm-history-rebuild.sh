@@ -6,7 +6,9 @@
 # whose index builds fail, or that should give deleted space back to the disk. The new
 # table gets every index of the current schema and only as much disk as its rows need.
 # Its id column is BIGINT UNSIGNED (schema 8): history ids are never reused, so a signed INT
-# would eventually run out. When the site is at schema 7, swap records schema 8.
+# would eventually run out. When the site is at schema 6 or 7, swap records schema 8: the
+# rebuilt table has what steps 7 (idx_date_username) and 8 (the wide id) add, and they
+# only touch this table.
 #
 # Usage (as root):
 #   ./osm-history-rebuild.sh status     # where things stand; changes nothing
@@ -230,11 +232,17 @@ swap)
 		echo "  THE COUNTS DIFFER by $(( IN_OLD - IN_NEW )). $OLD still holds everything; do not drop it until this is understood."
 		echo "  (a row the damaged table returned twice is counted twice there and kept once here)"
 	fi
-	# the swapped-in table has the wide id of schema 8; record that when 8 is the next step
-	if [ "$(sql "SELECT value FROM tbl_config WHERE name = 'dbSchemaVersion'")" = 7 ] \
-		&& id_type "$LIVE" | grep -qi '^bigint.*unsigned'; then
-		sql "UPDATE tbl_config SET value = '8' WHERE name = 'dbSchemaVersion'" \
-			&& echo "Recorded schema version 8 (history ids are now BIGINT UNSIGNED)"
+	# the swapped-in table has the index of schema 7 and the wide id of schema 8, and those two
+	# steps only change this table: from schema 6 or 7, record 8 once the table shows both
+	SCHEMA=$(sql "SELECT value FROM tbl_config WHERE name = 'dbSchemaVersion'")
+	if [ "$SCHEMA" = 6 ] || [ "$SCHEMA" = 7 ]; then
+		if id_type "$LIVE" | grep -qi '^bigint.*unsigned' \
+			&& [ "$(sql "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$LIVE' AND INDEX_NAME = 'idx_date_username'")" -gt 0 ]; then
+			sql "UPDATE tbl_config SET value = '8' WHERE name = 'dbSchemaVersion'" \
+				&& echo "Recorded schema version 8, up from $SCHEMA (idx_date_username is there; history ids are BIGINT UNSIGNED)"
+		else
+			echo "Schema version left at $SCHEMA: $LIVE does not show idx_date_username and a BIGINT UNSIGNED id (see /?route=Admin\\Upgrade)"
+		fi
 	fi
 	sql "INSERT INTO tbl_log SET timestamp = NOW(), ip = '', username = 'osm-history-rebuild', type = 'history.rebuild', targetid = 'swap', data = '{\"old\":$IN_OLD,\"new\":$IN_NEW}'" \
 		|| echo "osm-history-rebuild: warning: could not write the history.rebuild entry to tbl_log" >&2

@@ -371,7 +371,8 @@ table keeps failing, or to hand the space of archived history back to the disk. 
 table has every index of the current schema and takes only the disk its rows need.
 
 It is also the way to **widen the history ids** (schema 8) on any MariaDB version: the new
-table's `id` is `BIGINT UNSIGNED`, and when the site is at schema 7, `swap` records schema 8.
+table's `id` is `BIGINT UNSIGNED`, and when the site is at schema 6 or 7, `swap` records
+schema 8 (the rebuilt table also has the index that schema 7 adds).
 Ids are never reused, even after `osm-archive.sh` removes old days, and a signed `INT` stops at
 2,147,483,647; `make check` reports how much of the limit is used and warns from 75%.
 
