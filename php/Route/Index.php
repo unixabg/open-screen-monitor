@@ -159,6 +159,7 @@ class Index extends \OSM\Tools\Route {
 				echo '<li class="list-group-item"><a href="/?route=Admin\Clearcache">Clear User Cache</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Config">Config Editor</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Buildextension">Build Extension</a></li>';
+				echo '<li class="list-group-item"><a href="/?route=Admin\Extensionversions">Extension Versions</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Permissions">Permissions</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Serverfilter">Server Filter Lists</a></li>';
 				if (\OSM\Tools\Config::get('enableLab')) {

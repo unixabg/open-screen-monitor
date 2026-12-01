@@ -261,11 +261,11 @@ class Upload extends \OSM\Tools\Route {
 		$updateInterval = intval(\OSM\Tools\Config::get('extensionUpdateCheckInterval'));
 		$running = (string)($data['manifestVersion'] ?? '');
 		if ($updateInterval > 0 && $running != ''){
-			$xml = @file_get_contents($dataDir.'/extension/update.xml');
-			if ($xml && preg_match('/<updatecheck[^>]*\sversion="([0-9.]+)"/', $xml, $built)
-				&& version_compare($running, $built[1], '<')
+			$built = \OSM\Route\Admin\Buildextension::builtExtension();
+			if ($built !== null
+				&& version_compare($running, $built['version'], '<')
 				&& \OSM\Tools\TempDB::get('updatecheck/'.$sessionID) === null){
-				\OSM\Tools\TempDB::set('updatecheck/'.$sessionID, $built[1], $updateInterval);
+				\OSM\Tools\TempDB::set('updatecheck/'.$sessionID, $built['version'], $updateInterval);
 				$toReturn['commands'][] = ['action'=>'requestUpdateCheck'];
 			}
 		}
