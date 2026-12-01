@@ -9,13 +9,26 @@ class Serverfilter extends \OSM\Tools\Route {
 		if (count($_POST) > 0){
 			$action = $_POST['action'] ?? '';
 			foreach(($_POST['rules']??[]) as $id){
+				//the rule as it was, for the admin log: all of it for a delete, so a deleted
+				//rule can be put back from the log entry
+				$rows = \OSM\Tools\DB::select('tbl_filter_entry',['where'=>'id = :id','bindings'=>[':id'=>$id]]);
+				$rule = $rows[0] ?? null;
+				if ($rule === null){continue;}
+
 				if ($action == 'Delete'){
+					\OSM\Tools\Log::add('filter.rule.delete', $id, $rule);
 					\OSM\Tools\DB::delete('tbl_filter_entry',['fields'=>['id'=>$id]]);
 				}
 				if ($action == 'Enable'){
+					if ($rule['enabled'] != 1){
+						\OSM\Tools\Log::add('filter.rule.enable', $id, ['url' => $rule['url'], 'action' => $rule['action'], 'comment' => $rule['comment']]);
+					}
 					\OSM\Tools\DB::update('tbl_filter_entry',['id'=>$id],['enabled'=>'1']);
 				}
 				if ($action == 'Disable'){
+					if ($rule['enabled'] == 1){
+						\OSM\Tools\Log::add('filter.rule.disable', $id, ['url' => $rule['url'], 'action' => $rule['action'], 'comment' => $rule['comment']]);
+					}
 					\OSM\Tools\DB::update('tbl_filter_entry',['id'=>$id],['enabled'=>'0']);
 				}
 			}

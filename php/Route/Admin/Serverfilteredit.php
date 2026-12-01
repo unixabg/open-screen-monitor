@@ -44,10 +44,27 @@ class Serverfilteredit extends \OSM\Tools\Route {
 				if (is_string($value)){$fields[$name] = trim($value);}
 			}
 
+			//every rule change goes to the admin log (with who made it, from the session) so a
+			//rule that stops or starts blocking can be traced to the change and the admin
 			if ($id == ''){
 				\OSM\Tools\DB::insert('tbl_filter_entry',$fields);
+				$logData = $fields;
+				if ($copyFrom != ''){$logData['copiedFrom'] = $copyFrom;}
+				\OSM\Tools\Log::add('filter.rule.add', \OSM\Tools\DB::lastInsertId(), $logData);
 			} else {
 				\OSM\Tools\DB::update('tbl_filter_entry',['id'=>$id],$fields);
+				//only the fields that changed, before and after; a save with no change (done
+				//to rebuild the filter cache) is not logged
+				$changes = [];
+				foreach ($fields as $name => $value){
+					$before = $data[$name] ?? null;
+					if ((string)$before !== (string)$value){
+						$changes[$name] = ['before' => $before, 'after' => $value];
+					}
+				}
+				if (!empty($changes)){
+					\OSM\Tools\Log::add('filter.rule.edit', $id, ['url' => $fields['url'], 'changes' => $changes]);
+				}
 			}
 
 			\OSM\Tools\Config::refreshFilter();
