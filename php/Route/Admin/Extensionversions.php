@@ -12,6 +12,7 @@ class Extensionversions extends \OSM\Tools\Route {
 		$this->css = '
 			.content {max-width:1000px;margin:auto;padding-top:20px;}
 			table.versions {width:100%;border-collapse:collapse;margin-top:10px;}
+			table.totals {width:auto;min-width:400px;}
 			table.versions th, table.versions td {padding:4px 8px;border-bottom:1px solid #ddd;text-align:left;}
 			tr.old td {background-color:#fdecea;}
 			p.note {color:#555;}
@@ -52,13 +53,33 @@ class Extensionversions extends \OSM\Tools\Route {
 			return version_compare($a['version'], $b['version']) ?: strcasecmp($a['email'], $b['email']);
 		});
 
+		//total per version, oldest first (rows are already in that order)
 		$counts = [];
 		foreach ($rows as $row){$counts[$row['version']] = ($counts[$row['version']] ?? 0) + 1;}
-		$summary = [];
+		echo '<h3>Totals</h3>';
+		echo '<table class="versions totals">';
+		echo '<tr><th>Version</th><th>Devices</th><th>Share</th><th></th></tr>';
 		foreach ($counts as $version => $count){
-			$summary[] = htmlentities($version == '' ? 'unknown' : $version).': '.$count;
+			$status = '';
+			$old = false;
+			if ($version == ''){
+				$status = 'version not reported';
+			} elseif ($builtVersion != ''){
+				$compare = version_compare($version, $builtVersion);
+				$old = $compare < 0;
+				$status = $compare < 0 ? 'older than built' : ($compare == 0 ? 'current' : 'newer than built');
+			}
+			echo '<tr'.($old ? ' class="old"' : '').'>';
+			echo '<td>'.htmlentities($version == '' ? 'unknown' : $version).'</td>';
+			echo '<td>'.$count.'</td>';
+			echo '<td>'.round(100 * $count / count($rows)).'%</td>';
+			echo '<td>'.$status.'</td>';
+			echo '</tr>';
 		}
-		echo '<p>Devices in use: <b>'.count($rows).'</b>'.(count($summary) ? ' ('.implode(', ', $summary).')' : '').'</p>';
+		echo '<tr><td><b>Total</b></td><td><b>'.count($rows).'</b></td><td></td><td></td></tr>';
+		echo '</table>';
+
+		echo '<h3>Devices</h3>';
 		echo '<p class="note">Only devices that synced in the last two minutes are listed. Devices on an older version (highlighted) are told to update when they sync; a device still listed here an hour after a rebuild is not updating.</p>';
 
 		echo '<table class="versions">';
