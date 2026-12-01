@@ -192,6 +192,14 @@ class Config {
 		}
 
 		$data['entries'] = \OSM\Tools\DB::selectRaw('select * from tbl_filter_entry where enabled = 1 order by priority desc, appName asc, id asc');
+		//rules saved before the rule editor trimmed its fields (or added in the database by
+		//hand) can hold a stray space or tab that keeps them from ever matching; match them as
+		//if it were not there
+		foreach ($data['entries'] as $i => $entry){
+			foreach ($entry as $name => $value){
+				if (is_string($value)){$data['entries'][$i][$name] = trim($value);}
+			}
+		}
 
 		//write to a temp file and rename it over the cache. rename() is atomic, so a filter
 		//request reading at the same moment sees either the old file or the new one, never

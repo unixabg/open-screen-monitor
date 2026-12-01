@@ -37,6 +37,12 @@ class Serverfilteredit extends \OSM\Tools\Route {
 				'appName' => $_POST['rule']['appName'] ?? '',
 				'comment' => $_POST['rule']['comment'] ?? '',
 			];
+			//a space or tab left in a field (easy to type with Tab, or paste from a spreadsheet)
+			//is invisible in the form but makes the rule never match: a Username of a lone tab
+			//is not empty, so it is compared to every user's email and the rule is skipped
+			foreach ($fields as $name => $value){
+				if (is_string($value)){$fields[$name] = trim($value);}
+			}
 
 			if ($id == ''){
 				\OSM\Tools\DB::insert('tbl_filter_entry',$fields);
