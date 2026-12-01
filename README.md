@@ -96,6 +96,7 @@ Key configuration options:
 | `enableOneRoster` | `false` | Enable OneRoster roster sync and class monitoring |
 | `enableLab` | `true` | Enable device lab monitoring |
 | `screenscrape` | `false` | Enable page text scanning for keyword triggers |
+| `extensionUpdateCheckInterval` | `3600` | A device running an older extension than the one built with Admin > Build Extension is told to update itself right away (instead of waiting for Chrome's own check every few hours), at most once per this many seconds per session. `0` turns this off |
 | `screenscrapeTime` | `20000` | Interval in milliseconds between screenscrape checks |
 | `deviceLastUserLookback` | `7` | Number of days to look back when finding last user of a device |
 | `allTeachersGetBypass` | `true` | Automatically grant bypass monitoring permission to all teachers |

@@ -14,6 +14,10 @@ class Config {
 			//set the default time chrome will wait between phone home attempst to the upload script
 			self::$config['uploadRefreshTime']=9000;
 
+			//a device running an older extension than the one built with Admin > Build Extension
+			//is asked to update itself, at most once per this many seconds; 0 = never ask
+			self::$config['extensionUpdateCheckInterval'] = 3600;
+
 			//set the default time chrome will scan the active tab for flagged words
 			self::$config['screenscrapeTime']=20000;
 

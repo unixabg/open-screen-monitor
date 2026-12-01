@@ -253,6 +253,23 @@ class Upload extends \OSM\Tools\Route {
 			$toReturn['commands'][] = ['action'=>'changeRefreshTime','time'=>$time];
 		}
 
+		//ask an out-of-date extension to update itself: the extension built with
+		//Admin > Build Extension (update.xml) is newer than the one this device runs.
+		//Chrome otherwise checks only at startup and every few hours. The extension
+		//reloads itself when Chrome finds the update; Chrome throttles update checks,
+		//so ask at most once per extensionUpdateCheckInterval seconds per session
+		$updateInterval = intval(\OSM\Tools\Config::get('extensionUpdateCheckInterval'));
+		$running = (string)($data['manifestVersion'] ?? '');
+		if ($updateInterval > 0 && $running != ''){
+			$xml = @file_get_contents($dataDir.'/extension/update.xml');
+			if ($xml && preg_match('/<updatecheck[^>]*\sversion="([0-9.]+)"/', $xml, $built)
+				&& version_compare($running, $built[1], '<')
+				&& \OSM\Tools\TempDB::get('updatecheck/'.$sessionID) === null){
+				\OSM\Tools\TempDB::set('updatecheck/'.$sessionID, $built[1], $updateInterval);
+				$toReturn['commands'][] = ['action'=>'requestUpdateCheck'];
+			}
+		}
+
 		$time = \OSM\Tools\Config::get('screenscrapeTime');
 		if (($data['screenscrapeTime'] ?? '') != $time){
 			$toReturn['commands'][] = ['action'=>'changeScreenscrapeTime','time'=>$time];
