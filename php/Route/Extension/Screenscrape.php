@@ -163,37 +163,104 @@ class Screenscrape extends \OSM\Tools\Route {
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){
 					break;
 				} elseif ($entry['action'] == 'TRIGGER'){
-					$email = $entry['appName'];
-
-					$uid = md5(uniqid(time()));
-					// header
-					$header = "From: Open Screen Monitor <".$email.">\r\n";
-					$header .= "MIME-Version: 1.0\r\n";
-					$header .= "Content-Type: multipart/mixed; boundary=\"".$uid."\"\r\n\r\n";
-					// message & attachment
-					$raw = "--".$uid."\r\n";
-					$raw .= "Content-type:text/plain; charset=iso-8859-1\r\n";
-					$raw .= "Content-Transfer-Encoding: 7bit\r\n\r\n";
-					$raw .= "User: ".$data['email']
-						."\nDevice: ".$this->niceName($data['deviceID'])
-						."\nDevice Address: ".str_replace(".",'-',$_SERVER['REMOTE_ADDR'])
-						."\nTriggered on keyword: ".$word
-						."\nURL: ".$data['url']
-						."\r\n\r\n";
-					//the last screenshot this client uploaded (Upload stores it under the session key, not the bare sessionID)
-					$screenshot = \OSM\Tools\TempDB::get('screenshot/'.\OSM\Tools\ExtensionData::sessionKey($post['sessionID'] ?? '', $post['deviceID'] ?? '', $post['email'] ?? ''));
-					if ($screenshot != '') {
-						$raw .= "--".$uid."\r\n";
-						$raw .= "Content-Type: image/jpeg; name=\"screenshot.jpg\"\r\n";
-						$raw .= "Content-Transfer-Encoding: base64\r\n";
-						$raw .= "Content-Disposition: attachment; filename=\"screenshot.jpg\"\r\n\r\n";
-						$raw .= chunk_split(base64_encode($screenshot))."\r\n\r\n";
-					}
-					$raw .= "--".$uid."--";
-					mail($email, 'OSM Trigger Alert', $raw, $header);
+					$this->triggerEmail($entry['appName'], $data, $post, $word, $now);
 					break;
 				}
 			}
+		}
+	}
+
+	//Email a TRIGGER alert with screenshots that show the context of the trigger: the last
+	//screenshot before it, the first one uploaded after it, and one taken
+	//screenscrapeTriggerSecondDelay seconds after that. The extension uploads a screenshot
+	//every uploadRefreshTime, so the after-trigger ones arrive on their own; the response to
+	//the Chromebook has already been sent, so the wait holds only this PHP worker. After
+	//screenscrapeTriggerWait seconds the email goes out with whatever has arrived, and says
+	//which screenshots are missing. The before screenshot is read first: TempDB keeps it for
+	//only 100 seconds and the next upload replaces it.
+	private function triggerEmail($email, $data, $post, $word, $now){
+		$session = \OSM\Tools\ExtensionData::sessionKey($post['sessionID'] ?? '', $post['deviceID'] ?? '', $post['email'] ?? '');
+		$key = 'screenshot/'.$session;
+		//no session, no screenshots to wait for
+		$wait = $session == '' ? 0 : max(0, intval(\OSM\Tools\Config::get('screenscrapeTriggerWait')));
+		$delay = max(0, intval(\OSM\Tools\Config::get('screenscrapeTriggerSecondDelay')));
+
+		$shots = [];
+		$notes = [];
+		$before = \OSM\Tools\TempDB::getWithTime($key);
+		if ($before !== null && $before[0] != ''){
+			$shots[] = ['before the trigger', $before[0], $before[1]];
+		} else {
+			$notes[] = 'No screenshot from before the trigger (none uploaded in the last 100 seconds).';
+		}
+
+		if ($wait > 0){
+			$deadline = time() + $wait;
+			@set_time_limit($wait + 60);
+			//newer than the before screenshot means uploaded after this trigger was seen
+			$seen = $before !== null ? $before[1] : $now - 1;
+			$first = $this->waitForScreenshot($key, $seen, $deadline);
+			if ($first !== null){
+				$shots[] = ['after the trigger', $first[0], $first[1]];
+				$second = $this->waitForScreenshot($key, max($first[1], $first[1] + $delay - 1), $deadline);
+				if ($second !== null){
+					$shots[] = ['later', $second[0], $second[1]];
+				} else {
+					$notes[] = 'Second screenshot not received within '.$wait.' seconds of the trigger'
+						.' (its last screenshot came '.(time() - $first[1]).' seconds before this email: the device may have stopped syncing).';
+				}
+			} else {
+				$notes[] = 'No screenshot received within '.$wait.' seconds after the trigger'
+					.' (the device may have closed, slept, gone offline or signed out).';
+			}
+		}
+
+		$uid = md5(uniqid(time()));
+		// header
+		$header = "From: Open Screen Monitor <".$email.">\r\n";
+		$header .= "MIME-Version: 1.0\r\n";
+		$header .= "Content-Type: multipart/mixed; boundary=\"".$uid."\"\r\n\r\n";
+		// message
+		$body = "User: ".$data['email']
+			."\nDevice: ".$this->niceName($data['deviceID'])
+			."\nDevice Address: ".str_replace(".",'-',$_SERVER['REMOTE_ADDR'])
+			."\nTriggered on keyword: ".$word
+			."\nURL: ".$data['url']
+			."\nTrigger time: ".date('Y-m-d H:i:s', $now)
+			."\n\nScreenshots:";
+		foreach ($shots as $i => $shot){
+			$offset = $shot[2] - $now;
+			$body .= "\n  ".($i + 1).". ".date('H:i:s', $shot[2])." (".($offset >= 0 ? '+' : '').$offset."s) ".$shot[0];
+		}
+		if (empty($shots)){$body .= "\n  none";}
+		foreach ($notes as $note){$body .= "\n  ".$note;}
+
+		$raw = "--".$uid."\r\n";
+		$raw .= "Content-type:text/plain; charset=iso-8859-1\r\n";
+		$raw .= "Content-Transfer-Encoding: 7bit\r\n\r\n";
+		$raw .= $body."\r\n\r\n";
+		// attachments, in time order
+		foreach ($shots as $i => $shot){
+			$name = 'screenshot-'.($i + 1).'-'.date('His', $shot[2]).'.jpg';
+			$raw .= "--".$uid."\r\n";
+			$raw .= "Content-Type: image/jpeg; name=\"".$name."\"\r\n";
+			$raw .= "Content-Transfer-Encoding: base64\r\n";
+			$raw .= "Content-Disposition: attachment; filename=\"".$name."\"\r\n\r\n";
+			$raw .= chunk_split(base64_encode($shot[1]))."\r\n\r\n";
+		}
+		$raw .= "--".$uid."--";
+		mail($email, 'OSM Trigger Alert', $raw, $header);
+	}
+
+	//Wait for a screenshot uploaded after $after (a time), until $deadline.
+	//Returns [jpeg, uploadedAt] or null. Uploads where the extension had no screenshot
+	//(an empty image) are passed over.
+	private function waitForScreenshot($key, $after, $deadline){
+		while (true){
+			$shot = \OSM\Tools\TempDB::getWithTime($key);
+			if ($shot !== null && $shot[1] > $after && $shot[0] != ''){return $shot;}
+			if (time() >= $deadline){return null;}
+			sleep(1);
 		}
 	}
 

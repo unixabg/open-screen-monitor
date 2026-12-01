@@ -59,6 +59,11 @@ class Config {
 			self::$config['screenscrape'] = false;
 			//keep the first words of the page text in blank-type tabs (a cloaked tab shows about:blank)
 			//for these users only, as screenscrape.watch entries in the admin log; empty = off
+			//a screenscrape TRIGGER email waits up to this many seconds for screenshots taken after
+			//the trigger (the one just after it, and one screenscrapeTriggerSecondDelay seconds
+			//later), then sends with what it has; 0 = send at once with the last screenshot only
+			self::$config['screenscrapeTriggerWait'] = 60;
+			self::$config['screenscrapeTriggerSecondDelay'] = 15;
 			self::$config['screenscrapeWatchUsers'] = [];
 			self::$config['screenscrapeWatchWords'] = 100;
 			self::$config['screenscrapeWatchURLs'] = ['about:','data:','blob:'];
