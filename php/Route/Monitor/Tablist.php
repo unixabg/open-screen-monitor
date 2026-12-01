@@ -96,7 +96,7 @@ class Tablist extends \OSM\Tools\Route {
 			echo '<tr>';
 			echo '<td>'.htmlentities($tab['email']).'</td>';
 			echo '<td title="'.htmlentities($tab['deviceID']).'">'.htmlentities($tab['device']).'</td>';
-			echo '<td>'.htmlentities($tab['title']).'</td>';
+			echo '<td>'.(!empty($tab['audible']) ? '<span class="material-symbols-outlined" title="Playing audio">volume_up</span> ' : '').htmlentities($tab['title']).'</td>';
 			echo '<td>'.htmlentities($tab['url']).'</td>';
 			echo '<td><span class="material-symbols-outlined closeTab" onclick="window.osm.closeTab(this);" data-tabid="'.htmlentities($tab['id']).'" data-sessionid="'.htmlentities($tab['sessionID']).'">cancel</span></td>';
 			echo '</tr>';

@@ -141,6 +141,9 @@ class Upload extends \OSM\Tools\Route {
 				'id'=>$tab['id'],
 				'title'=>$tab['title'],
 				'url'=>$tab['url'],
+				//playing sound and not muted; the monitor marks these, as a video can play
+				//in a background tab or another window while the screenshot shows something else
+				'audible'=>!empty($tab['audible']) && empty($tab['mutedInfo']['muted']),
 			];
 		}
 		\OSM\Tools\TempDB::set('tabs/'.$sessionID, json_encode($tabs));

@@ -105,13 +105,25 @@ class API extends \OSM\Tools\Route {
 							$data['sessions'][$sessionID]['groupID'] = 'bypass{'.$bypass.'}';
 						}
 
+						//titles of the tabs playing sound, in any window, active or not
+						$audible = [];
+						$tabs = json_decode(\OSM\Tools\TempDB::get('tabs/'.$sessionID) ?? '', true);
+						foreach ((is_array($tabs) ? $tabs : []) as $tab){
+							if (!empty($tab['audible'])){$audible[] = ($tab['title'] ?? '') != '' ? $tab['title'] : ($tab['url'] ?? '');}
+						}
+
 						if ($_SESSION['api'] ?? false){
 							$data['sessions'][$sessionID]['email'] = $email;
 							$data['sessions'][$sessionID]['clientName'] = $clientName;
+							$data['sessions'][$sessionID]['audible'] = $audible;
 						} else {
 							//email and clientName come from unauthenticated extension uploads
 							//and the viewer inserts title with innerHTML, so escape here
 							$data['sessions'][$sessionID]['title'] = htmlentities($email).'<br />('.htmlentities($clientName).')';
+							if (!empty($audible)){
+								$data['sessions'][$sessionID]['title'] .= ' <span class="material-symbols-outlined audible" title="'
+									.htmlentities('Playing audio: '.implode(' | ', $audible), ENT_QUOTES).'">volume_up</span>';
+							}
 						}
 					}
 				}
@@ -162,6 +174,9 @@ class API extends \OSM\Tools\Route {
 					$html .= '<br /><br />';
 					$html .= '<a href="#" onmousedown="javascript:window.osm.actions.closeTab('.htmlentities(json_encode(['sessionID'=>$sessionID,'tabid'=>$tabid])).');return false;"><span class="material-symbols-outlined" title="Close this tab.">cancel</span></a>';
 					$html .= '<a href="#" onmousedown="javascript:window.osm.actions.reloadTab('.htmlentities(json_encode(['sessionID'=>$sessionID,'tabid'=>$tabid])).');return false;"><span class="material-symbols-outlined" title="Refresh this tab.">refresh</span></a>';
+					if (!empty($tab['audible'])){
+						$html .= ' <span class="material-symbols-outlined" title="Playing audio">volume_up</span>';
+					}
 					$html .= ' <b>'.htmlentities($title).'</b><br />'.substr(htmlentities($url),0,500);
 				}
 			}

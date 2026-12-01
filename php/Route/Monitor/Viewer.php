@@ -24,6 +24,7 @@ class Viewer extends \OSM\Tools\Route {
 #activedevs .buttons {border-bottom: 1px solid black;background-color:white;cursor:pointer;display:flex;justify-content:space-evenly;align-content:center;flex-wrap:wrap;align-items:center;}
 #activedevs .buttons span {line-height:100%;font-size:1em;}
 #activedevs .buttons span.title {display:inline-block;max-width:60%;word-break:break-all;}
+#activedevs .buttons span.audible {color:#c62828;vertical-align:middle;}
 #activedevs .info {display:none;}
 #otherdevs > div {clear:both;padding-top:10px;display:flex;flex-direction:row;flex-wrap:wrap;justify-content: space-evenly;}
 #otherdevs > div div {display:inline-block;width: 300px;min-height:75px;padding:5px;margin: 5px;background-color:black;color:white;border: 4px solid black;text-align:center;}
