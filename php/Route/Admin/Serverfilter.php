@@ -60,11 +60,12 @@ class Serverfilter extends \OSM\Tools\Route {
 		echo '<table class="data">';
 		echo '<colgroup>';
 		echo '<col style="width:2%;">';
+		echo '<col style="width:3%;">';
 		echo '<col style="width:4%;">';
 		echo '<col style="width:4%;">';
 		echo '<col style="width:6%;">';
 		echo '<col style="width:10%;">';
-		echo '<col style="width:24%;">';
+		echo '<col style="width:21%;">';
 		echo '<col style="width:6%;">';
 		echo '<col style="width:10%;">';
 		echo '<col style="width:6%;">';
@@ -72,11 +73,13 @@ class Serverfilter extends \OSM\Tools\Route {
 		echo '<col style="width:10%;">';
 		echo '<col style="width:4%;">';
 		echo '</colgroup>';
-		echo '<tr><th></th><th>Priority</th><th>Enabled</th><th>Action</th><th>App Name</th><th>URL</th><th>Resource Type</th><th>Username</th><th>Subnet</th><th>Initiator</th><th>Comment</th><th></th></tr>';
+		echo '<tr><th></th><th>ID</th><th>Priority</th><th>Enabled</th><th>Action</th><th>App Name</th><th>URL</th><th>Resource Type</th><th>Username</th><th>Subnet</th><th>Initiator</th><th>Comment</th><th></th></tr>';
 		$rows = \OSM\Tools\DB::select('tbl_filter_entry',['order'=>'priority desc, appName asc, id asc']);
 		foreach($rows as $row){
 			echo '<tr>';
 			echo '<td><input type="checkbox" name="rules[]" value="'.$row['id'].'" /></td>';
+			//the rule id, as used in the admin log (filter.rule.* entries target it)
+			echo '<td>'.htmlentities($row['id']).'</td>';
 			echo '<td>'.htmlentities($row['priority']).'</td>';
 			echo '<td>'.htmlentities($row['enabled']).'</td>';
 			echo '<td>'.htmlentities($row['action']).'</td>';

@@ -88,7 +88,13 @@ class Serverfilteredit extends \OSM\Tools\Route {
 
 		echo '<div class="form">';
 		echo '<form method="post">';
-		echo '<h1>Add Rule</h1>';
+		if ($id != ''){
+			echo '<h1>Edit Rule '.htmlentities($id).'</h1>';
+		} elseif ($copyFrom != ''){
+			echo '<h1>Add Rule (copy of rule '.htmlentities($copyFrom).')</h1>';
+		} else {
+			echo '<h1>Add Rule</h1>';
+		}
 		echo '<table>';
 		echo '<tr><td>Enabled</td><td><input name="rule[enabled]" type="checkbox" '.(($data['enabled'] ?? '') == 1 ? 'checked="checked"' : '').' /></td></tr>';
 		echo '<tr><td>Priority</td><td><input name="rule[priority]" type="number" value="'.htmlentities($data['priority'] ?? '').'" /></td></tr>';
