@@ -53,7 +53,9 @@ class Filter extends \OSM\Tools\Route {
 		$toReturn = [];
 		$action = '';
 		$parameters = '';
-		$search = '';
+		//the matching rule's comment is shown on the block page; its pattern is not,
+		//so students are not shown (or able to decode from the link) the filter's word list
+		$comment = '';
 
 		$defaultTypes = \OSM\Tools\Config::get('filterviaserverDefaultFilterTypes');
 
@@ -85,7 +87,7 @@ class Filter extends \OSM\Tools\Route {
 
 			if ($this->testURL($data,$entry['url'])){
 				$action = $entry['action'];
-				$search = $entry['url'];
+				$comment = $entry['comment'];
 				break;
 			}
 		}
@@ -121,7 +123,7 @@ class Filter extends \OSM\Tools\Route {
 					'url' => $data['url'],
 					'type' => $data['type'],
 					'username' => $data['email'],
-					'search' => $search,
+					'comment' => $comment,
 					'deviceID' => $data['deviceID'],
 					'filterID' => $data['filterID'],
 				]),9))),

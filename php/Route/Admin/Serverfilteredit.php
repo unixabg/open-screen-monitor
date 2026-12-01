@@ -135,7 +135,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		echo '<tr class="section"><td colspan="2">Action</td></tr>';
 		echo '<tr><th>ALLOW</th><td>Explicitly allow the URL. Stops further rule evaluation. Use to whitelist within a defaultdeny group.</td></tr>';
 		echo '<tr><th>BLOCK</th><td>Silently cancel the request. No redirect, no notification.</td></tr>';
-		echo '<tr><th>BLOCKPAGE</th><td>Redirect the tab to the OSM block page showing the blocked URL. Also used with SCREENSCRAPE to block and redirect when a keyword is found on a page.</td></tr>';
+		echo '<tr><th>BLOCKPAGE</th><td>Redirect the tab to the OSM block page showing the blocked URL and the rule&#039;s Comment as the reason. Also used with SCREENSCRAPE to block and redirect when a keyword is found on a page.</td></tr>';
 		echo '<tr><th>BLOCKNOTIFY</th><td>Cancel the request and show a Chrome notification. No redirect.</td></tr>';
 		echo '<tr><th>TRIGGER</th><td>Send an alert email when the URL is visited or a screenscrape keyword is found. Does not block. Set App Name to the destination email address.</td></tr>';
 		echo '<tr><th>TRIGGER_EXEMPT</th><td>Stop TRIGGER processing for this URL. Useful to suppress alerts for specific URLs that would otherwise match a broader TRIGGER rule.</td></tr>';
@@ -174,7 +174,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 
 		// COMMENT
 		echo '<tr class="section"><td colspan="2">Comment</td></tr>';
-		echo '<tr><th>Purpose</th><td>Free text note for admin reference. Not used in rule evaluation.</td></tr>';
+		echo '<tr><th>Purpose</th><td>Note for admin reference. Not used in rule evaluation. For BLOCKPAGE rules it is shown to the user on the block page as the reason (the URL pattern is not shown), so write it for students, e.g. <code>Adult content</code>.</td></tr>';
 
 		// EXAMPLES
 		echo '<tr class="section"><td colspan="2">Common Rule Examples</td></tr>';

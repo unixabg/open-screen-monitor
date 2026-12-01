@@ -44,7 +44,9 @@ class Screenscrape extends \OSM\Tools\Route {
 		$toReturn = [];
 		$action = '';
 		$parameters = '';
-		$search = '';
+		//the matching rule's comment is shown on the block page; its pattern is not,
+		//so students are not shown (or able to decode from the link) the filter's word list
+		$comment = '';
 		$word = '';
 		$count = 1;
 
@@ -72,7 +74,7 @@ class Screenscrape extends \OSM\Tools\Route {
 
 			if ($word != ''){
 				$action = $entry['action'];
-				$search = $entry['url'];
+				$comment = $entry['comment'];
 				break;
 			}
 		}
@@ -87,7 +89,7 @@ class Screenscrape extends \OSM\Tools\Route {
 				'data'=>$this->urlRoot().'?block&data='.urlencode(base64_encode(gzcompress(json_encode([
 					'url' => $data['url'],
 					'username' => $data['email'],
-					'search' => $search,
+					'comment' => $comment,
 					'deviceID' => $data['deviceID'],
 					'screenscrape' => $word,
 				]),9))),

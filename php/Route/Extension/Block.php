@@ -39,7 +39,9 @@ class Block extends \OSM\Tools\Route {
 		echo '<h1>Page Blocked</h1>';
 		echo '<table>';
 		echo '<tr><th>URL</th><td>'.htmlentities($data['url'] ?? '').'</td></tr>';
-		echo '<tr><th>Filter Search</th><td>'.htmlentities($data['search'] ?? '').'</td></tr>';
+		//the rule's comment, never its pattern; group allow/block lists have no comment
+		$reason = trim($data['comment'] ?? '');
+		echo '<tr><th>Reason</th><td>'.htmlentities($reason != '' ? $reason : 'Blocked by filter').'</td></tr>';
 		echo '<tr><th>Username</th><td>'.htmlentities($data['username'] ?? '').'</td></tr>';
 		echo '<tr><th>Device ID</th><td>'.htmlentities($data['deviceID'] ?? '').'</td></tr>';
 		echo '<tr><th>Resource Type</th><td>'.htmlentities($data['type'] ?? '').'</td></tr>';
