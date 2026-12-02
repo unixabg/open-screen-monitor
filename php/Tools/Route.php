@@ -270,6 +270,19 @@ class Route {
 		}
 	}
 
+	//the first $length characters of UTF-8 text, without cutting a character in half; uses
+	//PCRE rather than mb_substr(), as the mbstring extension is not one OSM installs
+	public static function shorten($text, $length){
+		$text = (string)$text;
+		$short = @preg_replace('/^(.{0,'.intval($length).'}).*$/su', '$1', $text);
+		//not valid UTF-8 (text from the database always is): cut by bytes and replace the
+		//non-ASCII bytes, so the result is still safe to put in JSON
+		if ($short === null){
+			$short = preg_replace('/[\x80-\xFF]/', '?', substr($text, 0, intval($length)));
+		}
+		return $short;
+	}
+
 	public function testString($data, $value){
 		if (substr($value,0,6) == 'regex:') {
 			$value = substr($value,6);

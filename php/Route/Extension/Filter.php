@@ -146,7 +146,7 @@ class Filter extends \OSM\Tools\Route {
 						'type'=>'basic',
 						'iconUrl'=>'icon.png',
 						'title'=>'OSM: page rewritten',
-						'message'=>mb_substr($message, 0, 250),
+						'message'=>self::shorten($message, 250),
 					]];
 				}
 			}

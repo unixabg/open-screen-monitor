@@ -89,7 +89,7 @@ class Announcements extends \OSM\Tools\Route {
 					\OSM\Tools\Log::add('announcement.delete', $id, $row);
 				} elseif (($action == 'enable') != ($row['enabled'] == 1)){
 					\OSM\Tools\DB::update('tbl_announcement', ['id' => $id], ['enabled' => $action == 'enable' ? 1 : 0]);
-					\OSM\Tools\Log::add('announcement.'.$action, $id, ['message' => mb_substr($row['message'], 0, 200)]);
+					\OSM\Tools\Log::add('announcement.'.$action, $id, ['message' => self::shorten($row['message'], 200)]);
 				}
 			}
 			header('Location: '.$self);
