@@ -539,6 +539,87 @@ async function screenscrapeTick(){
 	}
 }
 
+//used by alarmTick
+//Screenshot of what is on screen: the active tab of every window that is not minimized.
+//With more than one such window they are tiled into one image the size of a single
+//capture, focused window first and outlined, so a video playing in a second window shows
+//on the monitor even when the focused window shows a blank new tab. Only active tabs can
+//be captured: Chrome does not draw background tabs (the monitor marks those playing audio).
+//With one window this is the same single capture as before.
+const SCREENSHOT_MAX_WINDOWS = 4;
+async function captureScreenshot(){
+	var windows = [];
+	try {
+		windows = await chrome.windows.getAll({windowTypes: ["normal","popup","app"]});
+	} catch (e) {console.log(e);}
+	windows = windows.filter(w => w.state != "minimized");
+	windows.sort((a,b) => (b.focused ? 1 : 0) - (a.focused ? 1 : 0));
+	if (windows.length <= 1){
+		return await chrome.tabs.captureVisibleTab(null,{format:"jpeg"});
+	}
+
+	var shots = [];
+	windows = windows.slice(0, SCREENSHOT_MAX_WINDOWS);
+	for (var i=0;i<windows.length;i++){
+		//Chrome allows about two captures a second
+		if (i > 0){await new Promise(resolve => setTimeout(resolve, 600));}
+		try {
+			var dataUrl = await chrome.tabs.captureVisibleTab(windows[i].id,{format:"jpeg"});
+			shots.push({dataUrl: dataUrl, focused: windows[i].focused});
+		} catch (e) {
+			//e.g. a window showing a page that cannot be captured
+			console.log("Screenshot of window " + windows[i].id + " failed", e);
+		}
+	}
+	if (shots.length == 0){throw new Error("No window could be captured");}
+	if (shots.length == 1){return shots[0].dataUrl;}
+
+	var images = [];
+	for (const shot of shots){
+		images.push(await createImageBitmap(dataUrlToBlob(shot.dataUrl)));
+	}
+	const width = images[0].width;
+	const height = images[0].height;
+	const cols = Math.ceil(Math.sqrt(images.length));
+	const rows = Math.ceil(images.length / cols);
+	const cellW = width / cols;
+	const cellH = height / rows;
+	const gap = 6;
+	const canvas = new OffscreenCanvas(width, height);
+	const ctx = canvas.getContext("2d");
+	ctx.fillStyle = "#333333";
+	ctx.fillRect(0, 0, width, height);
+	for (var i=0;i<images.length;i++){
+		const img = images[i];
+		const scale = Math.min((cellW - gap) / img.width, (cellH - gap) / img.height);
+		const w = img.width * scale;
+		const h = img.height * scale;
+		const x = (i % cols) * cellW + (cellW - w) / 2;
+		const y = Math.floor(i / cols) * cellH + (cellH - h) / 2;
+		ctx.drawImage(img, x, y, w, h);
+		if (shots[i].focused){
+			ctx.strokeStyle = "#2196f3";
+			ctx.lineWidth = 4;
+			ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
+		}
+		img.close();
+	}
+	const blob = await canvas.convertToBlob({type: "image/jpeg", quality: 0.85});
+	const bytes = new Uint8Array(await blob.arrayBuffer());
+	var binary = "";
+	for (var i=0;i<bytes.length;i+=0x8000){
+		binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+	}
+	return "data:image/jpeg;base64," + btoa(binary);
+}
+
+function dataUrlToBlob(dataUrl){
+	const binary = atob(dataUrl.substring(dataUrl.indexOf(",") + 1));
+	const bytes = new Uint8Array(binary.length);
+	for (var i=0;i<binary.length;i++){bytes[i] = binary.charCodeAt(i);}
+	return new Blob([bytes], {type: "image/jpeg"});
+}
+
 //used by alarmlistener and setTimeout
 var currentUploadRequestTime = 0;
 async function alarmTick() {
@@ -566,9 +647,9 @@ async function alarmTick() {
 	const tabarray = await chrome.tabs.query({});
 	chrome.storage.session.set({tabs: tabarray});
 
-	//get screenshot
+	//get screenshot (every visible window, see captureScreenshot)
 	try {
-		const dataUrl = await chrome.tabs.captureVisibleTab(null,{format:"jpeg"});
+		const dataUrl = await captureScreenshot();
 		chrome.storage.session.set({screenshot: dataUrl});
 	} catch (e){
 		console.log(e);

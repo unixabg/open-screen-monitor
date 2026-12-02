@@ -200,13 +200,65 @@ class Filterlog extends \OSM\Tools\Route {
 			$rows = [];
 			$totalMatches = 0;
 			if ($rangeError == ''){
-				$countRows = \OSM\Tools\DB::selectRaw('SELECT COUNT(*) AS c FROM tbl_filter_log'.($where != '' ? ' WHERE '.$where : ''),$bindings);
-				$totalMatches = intval($countRows[0]['c'] ?? 0);
-				$rows = \OSM\Tools\DB::select('tbl_filter_log',['where'=>$where,'bindings'=>$bindings,'order'=>'id desc','limit'=>$maxResults]);
+				//With a username and a date, match the username inside the (date, username) index.
+				//FORCE, not USE: with USE INDEX MariaDB may still choose a full table scan for a range.
+				//A device search is left alone: idx_deviceid_date is better for it.
+				//Left to itself MariaDB walks the date index newest first to satisfy ORDER BY id,
+				//which reads every row of the day when few of them match.
+				$from = 'tbl_filter_log';
+				if ($username != '' && $date != '' && $device == '' && $deviceid == '' && $devicesearch == '' && self::hasIndex('idx_date_username')){
+					$from .= ' FORCE INDEX (idx_date_username)';
+				}
+				$whereSql = $where != '' ? ' WHERE '.$where : '';
+				$timeout = max(1, intval(\OSM\Tools\Config::get('filterLogQueryTimeout')));
+				try {
+					$rows = \OSM\Tools\DB::selectRaw('SET STATEMENT max_statement_time='.$timeout.' FOR '
+						.'SELECT * FROM '.$from.$whereSql.' ORDER BY id DESC LIMIT '.$maxResults, $bindings);
+					//the count is only needed when the results were cut off
+					$totalMatches = count($rows);
+					if ($totalMatches >= $maxResults){
+						$countRows = \OSM\Tools\DB::selectRaw('SET STATEMENT max_statement_time='.$timeout.' FOR '
+							.'SELECT COUNT(*) AS c FROM '.$from.$whereSql, $bindings);
+						$totalMatches = intval($countRows[0]['c'] ?? 0);
+					}
+				} catch (\PDOException $e) {
+					//MariaDB 1969: max_statement_time exceeded
+					if (($e->errorInfo[1] ?? 0) != 1969){throw $e;}
+					if (empty($rows)){
+						$results .= '<p style="color:red;font-weight:bold;">This search took longer than '.$timeout
+							.' seconds and was stopped. Narrow it: add a username or device, or search a shorter date range.</p>';
+					} else {
+						//the results arrived, only counting them all took too long
+						$totalMatches = count($rows);
+						$results .= '<p style="color:#b00;font-weight:bold;">Showing the most recent '.number_format($maxResults)
+							.' matching entries; there are more, but counting them took too long. Narrow your search to see complete results.</p>';
+					}
+				}
 			}
 
 			if ($totalMatches > $maxResults){
 				$results .= '<p style="color:#b00;font-weight:bold;">Showing the most recent '.number_format($maxResults).' of '.number_format($totalMatches).' matching entries. Narrow your search (add a username, URL filter, or device) to see complete results.</p>';
+			}
+
+			//trigger rows name the rule that fired (written by the server as rule:<id>); look up their comments
+			$ruleComments = [];
+			$ruleIDs = [];
+			foreach ($rows as $row){
+				if (in_array($row['action'], ['TRIGGER','TRIGGER_EXEMPT']) && preg_match('/^rule:(\d+)$/', $row['initiator'], $m)){
+					$ruleIDs[intval($m[1])] = true;
+				}
+			}
+			if (!empty($ruleIDs)){
+				$ids = array_keys($ruleIDs);
+				$placeholders = [];
+				$ruleBindings = [];
+				foreach ($ids as $i => $id){
+					$placeholders[] = ':rule'.$i;
+					$ruleBindings[':rule'.$i] = $id;
+				}
+				foreach (\OSM\Tools\DB::selectRaw('SELECT id, comment FROM tbl_filter_entry WHERE id IN ('.implode(',',$placeholders).')', $ruleBindings) as $rule){
+					$ruleComments[intval($rule['id'])] = $rule['comment'];
+				}
 			}
 
 			$results .= '<table class="w3-table-all results"><tbody>';
@@ -217,6 +269,18 @@ class Filterlog extends \OSM\Tools\Route {
 				$results .= '<b>Time:</b> '.htmlentities($row['time']).'<br />';
 				$results .= '<b>User:</b> '.htmlentities($row['username']).'<br />';
 				$results .= '<b>Annotated Info:</b> '.htmlentities($deviceNames[$row['deviceid']] ?? $row['deviceid']);
+				if (in_array($row['action'], ['TRIGGER','TRIGGER_EXEMPT'])){
+					//written by the server from the rule, so shown without Show Advanced
+					$word = preg_replace('/^trigger word: /', '', $row['type']);
+					if ($word != ''){
+						$results .= '<br /><b>Trigger:</b> '.htmlentities($word);
+					}
+					if (preg_match('/^rule:(\d+)$/', $row['initiator'], $m)){
+						$id = intval($m[1]);
+						$comment = $ruleComments[$id] ?? null;
+						$results .= '<br /><b>Rule:</b> #'.$id.($comment === null ? ' (no longer exists)' : ($comment != '' ? ' '.htmlentities($comment) : ''));
+					}
+				}
 				if (isset($_POST['showadvanced'])) {
 					//type and initiator come from unauthenticated extension requests
 					$results .= '<br /><b>IP:</b> '.htmlentities($row['ip']);
@@ -315,5 +379,13 @@ class Filterlog extends \OSM\Tools\Route {
 		echo '</tbody>';
 		echo '</table>';
 		echo $results;
+	}
+
+	private static function hasIndex($name){
+		static $indexes = null;
+		if ($indexes === null){
+			$indexes = array_column(\OSM\Tools\DB::selectRaw('SHOW INDEX FROM tbl_filter_log'), 'Key_name');
+		}
+		return in_array($name, $indexes);
 	}
 }

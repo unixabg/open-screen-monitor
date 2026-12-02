@@ -18,7 +18,7 @@ class Filter extends \OSM\Tools\Route {
 		}
 
 		//validate data
-		$post = json_decode($_POST['data'] ?? '[]',true);
+		$post = (\OSM\Tools\ExtensionData::decode($_POST['data'] ?? '[]') ?? []);
 		$data = [];
 		$fields = ['email','deviceID','sessionID','type','url','initiator','filterID'];
 		foreach($fields as $field){
@@ -53,7 +53,9 @@ class Filter extends \OSM\Tools\Route {
 		$toReturn = [];
 		$action = '';
 		$parameters = '';
-		$search = '';
+		//the matching rule's comment is shown on the block page; its pattern is not,
+		//so students are not shown (or able to decode from the link) the filter's word list
+		$comment = '';
 
 		$defaultTypes = \OSM\Tools\Config::get('filterviaserverDefaultFilterTypes');
 
@@ -85,7 +87,7 @@ class Filter extends \OSM\Tools\Route {
 
 			if ($this->testURL($data,$entry['url'])){
 				$action = $entry['action'];
-				$search = $entry['url'];
+				$comment = $entry['comment'];
 				break;
 			}
 		}
@@ -121,7 +123,7 @@ class Filter extends \OSM\Tools\Route {
 					'url' => $data['url'],
 					'type' => $data['type'],
 					'username' => $data['email'],
-					'search' => $search,
+					'comment' => $comment,
 					'deviceID' => $data['deviceID'],
 					'filterID' => $data['filterID'],
 				]),9))),
@@ -180,6 +182,8 @@ class Filter extends \OSM\Tools\Route {
 					'deviceid' => $data['deviceID'],
 					'action' => $entry['action'],
 					'type' => substr('trigger word: '.$entry['url'],0,63),
+					//which rule fired, shown with the rule's comment in the browsing history
+					'initiator' => 'rule:'.$entry['id'],
 					'url' => substr($data['url'],0,2047),
 				]);
 
@@ -202,7 +206,8 @@ class Filter extends \OSM\Tools\Route {
 						."\nDevice Address: ".str_replace(".",'-',$_SERVER['REMOTE_ADDR'])
 						."\nTriggered on keyword or url of: ".$data['url']
 						."\r\n\r\n";
-					$screenshot = \OSM\Tools\TempDB::get('screenshot/'.$data['sessionID']);
+					//the last screenshot this client uploaded (Upload stores it under the session key, not the bare sessionID)
+					$screenshot = \OSM\Tools\TempDB::get('screenshot/'.\OSM\Tools\ExtensionData::sessionKey($post['sessionID'] ?? '', $post['deviceID'] ?? '', $post['email'] ?? ''));
 					if ($screenshot != '') {
 						$raw .= "--".$uid."\r\n";
 						$raw .= "Content-Type: image/jpeg; name=\"screenshot.jpg\"\r\n";

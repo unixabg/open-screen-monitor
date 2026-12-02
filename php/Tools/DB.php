@@ -36,6 +36,11 @@ class DB {
 		return self::conn()->rollBack();
 	}
 
+	//id of the row the last insert on this connection created
+	public static function lastInsertId(){
+		return self::conn()->lastInsertId();
+	}
+
 	public static function executeQuery($sql,$bindings = []){
 		$query = self::conn()->prepare($sql);
 		$query->execute($bindings);

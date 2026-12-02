@@ -28,6 +28,23 @@ class TempDB {
 		}
 	}
 
+	//get() plus when the value was stored, for a value stored with set() and this $expires.
+	//Returns [data, storedAt] or null. Clears the stat cache so a caller polling for a newer
+	//value sees each new write. A value being written has not been touched to its expiry yet,
+	//so it reads as expired (null) rather than as a half-written file.
+	public static function getWithTime($key, $expires = 100){
+		$key = static::sanitizeFileKey($key);
+
+		$file = $GLOBALS['dataDir'].'/clients/'.$key;
+		clearstatcache(true, $file);
+		if (!file_exists($file)){return null;}
+		$expiry = filemtime($file);
+		if (time() >= $expiry){return null;}
+		$data = file_get_contents($file);
+		if ($data === false){return null;}
+		return [$data, $expiry - $expires];
+	}
+
 	public static function del($key){
 		$key = static::sanitizeFileKey($key);
 

@@ -234,17 +234,43 @@ class Buildextension extends \OSM\Tools\Route {
 		file_put_contents($outputFolder.'/update.xml',$xml);
 	}
 
+	//version and extension id of the built extension, from update.xml (what Chromebooks
+	//update to), or null when none has been built
+	public static function builtExtension(){
+		$xml = @file_get_contents($GLOBALS['dataDir'].'/extension/update.xml');
+		if (!$xml || !preg_match('/<updatecheck[^>]*\sversion="([0-9.]+)"/', $xml, $version)){return null;}
+		preg_match('/<app[^>]*\sappid="([a-p]+)"/', $xml, $appID);
+		return ['version' => $version[1], 'appID' => $appID[1] ?? ''];
+	}
+
 	public function action(){
 		$this->requireAdmin();
 
 		echo '<h1>Build Chrome Extension</h1>';
 
 		if (isset($_POST['build'])){
+			$before = static::builtExtension();
 			$this->buildCRX();
+			$after = static::builtExtension();
+			//a rebuild sends every Chromebook the new extension (devices are told to update
+			//when they sync), so record who did it and which version it was
+			\OSM\Tools\Log::add('extension.build', $after['version'] ?? '', [
+				'version' => $after['version'] ?? '',
+				'previousVersion' => $before['version'] ?? '',
+				'appID' => $after['appID'] ?? '',
+			]);
 			echo '<h2>Build CRX Complete</h2>';
+			if ($before !== null && $after !== null && $before['version'] == $after['version']){
+				echo '<p><b>The version is still '.htmlentities($after['version']).'.</b> Chromebooks only update when the version goes up: raise &quot;version&quot; in ExtensionSource/manifest.json and build again.</p>';
+			}
 		}
 
 		echo '<form method="post"><input name="build" type="submit" value="(Re)Build CRX" /></form>';
+
+		$built = static::builtExtension();
+		if ($built !== null){
+			echo '<p>Built version: <b>'.htmlentities($built['version']).'</b> &middot; <a href="/?route=Admin\\Extensionversions">Which devices run it</a></p>';
+		}
 
 		echo '<br /><a href="/?extfile=xml">Update XML</a>';
 		echo '<br /><a href="/?extfile=crx">Packed Extension (.crx)</a>';

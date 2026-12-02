@@ -37,11 +37,34 @@ class Serverfilteredit extends \OSM\Tools\Route {
 				'appName' => $_POST['rule']['appName'] ?? '',
 				'comment' => $_POST['rule']['comment'] ?? '',
 			];
+			//a space or tab left in a field (easy to type with Tab, or paste from a spreadsheet)
+			//is invisible in the form but makes the rule never match: a Username of a lone tab
+			//is not empty, so it is compared to every user's email and the rule is skipped
+			foreach ($fields as $name => $value){
+				if (is_string($value)){$fields[$name] = trim($value);}
+			}
 
+			//every rule change goes to the admin log (with who made it, from the session) so a
+			//rule that stops or starts blocking can be traced to the change and the admin
 			if ($id == ''){
 				\OSM\Tools\DB::insert('tbl_filter_entry',$fields);
+				$logData = $fields;
+				if ($copyFrom != ''){$logData['copiedFrom'] = $copyFrom;}
+				\OSM\Tools\Log::add('filter.rule.add', \OSM\Tools\DB::lastInsertId(), $logData);
 			} else {
 				\OSM\Tools\DB::update('tbl_filter_entry',['id'=>$id],$fields);
+				//only the fields that changed, before and after; a save with no change (done
+				//to rebuild the filter cache) is not logged
+				$changes = [];
+				foreach ($fields as $name => $value){
+					$before = $data[$name] ?? null;
+					if ((string)$before !== (string)$value){
+						$changes[$name] = ['before' => $before, 'after' => $value];
+					}
+				}
+				if (!empty($changes)){
+					\OSM\Tools\Log::add('filter.rule.edit', $id, ['url' => $fields['url'], 'changes' => $changes]);
+				}
 			}
 
 			\OSM\Tools\Config::refreshFilter();
@@ -65,7 +88,13 @@ class Serverfilteredit extends \OSM\Tools\Route {
 
 		echo '<div class="form">';
 		echo '<form method="post">';
-		echo '<h1>Add Rule</h1>';
+		if ($id != ''){
+			echo '<h1>Edit Rule '.htmlentities($id).'</h1>';
+		} elseif ($copyFrom != ''){
+			echo '<h1>Add Rule (copy of rule '.htmlentities($copyFrom).')</h1>';
+		} else {
+			echo '<h1>Add Rule</h1>';
+		}
 		echo '<table>';
 		echo '<tr><td>Enabled</td><td><input name="rule[enabled]" type="checkbox" '.(($data['enabled'] ?? '') == 1 ? 'checked="checked"' : '').' /></td></tr>';
 		echo '<tr><td>Priority</td><td><input name="rule[priority]" type="number" value="'.htmlentities($data['priority'] ?? '').'" /></td></tr>';
@@ -135,7 +164,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		echo '<tr class="section"><td colspan="2">Action</td></tr>';
 		echo '<tr><th>ALLOW</th><td>Explicitly allow the URL. Stops further rule evaluation. Use to whitelist within a defaultdeny group.</td></tr>';
 		echo '<tr><th>BLOCK</th><td>Silently cancel the request. No redirect, no notification.</td></tr>';
-		echo '<tr><th>BLOCKPAGE</th><td>Redirect the tab to the OSM block page showing the blocked URL. Also used with SCREENSCRAPE to block and redirect when a keyword is found on a page.</td></tr>';
+		echo '<tr><th>BLOCKPAGE</th><td>Redirect the tab to the OSM block page showing the blocked URL and the rule&#039;s Comment as the reason. Also used with SCREENSCRAPE to block and redirect when a keyword is found on a page.</td></tr>';
 		echo '<tr><th>BLOCKNOTIFY</th><td>Cancel the request and show a Chrome notification. No redirect.</td></tr>';
 		echo '<tr><th>TRIGGER</th><td>Send an alert email when the URL is visited or a screenscrape keyword is found. Does not block. Set App Name to the destination email address.</td></tr>';
 		echo '<tr><th>TRIGGER_EXEMPT</th><td>Stop TRIGGER processing for this URL. Useful to suppress alerts for specific URLs that would otherwise match a broader TRIGGER rule.</td></tr>';
@@ -174,7 +203,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 
 		// COMMENT
 		echo '<tr class="section"><td colspan="2">Comment</td></tr>';
-		echo '<tr><th>Purpose</th><td>Free text note for admin reference. Not used in rule evaluation.</td></tr>';
+		echo '<tr><th>Purpose</th><td>Note for admin reference. Not used in rule evaluation. For BLOCKPAGE rules it is shown to the user on the block page as the reason (the URL pattern is not shown), so write it for students, e.g. <code>Adult content</code>.</td></tr>';
 
 		// EXAMPLES
 		echo '<tr class="section"><td colspan="2">Common Rule Examples</td></tr>';

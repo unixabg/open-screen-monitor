@@ -9,10 +9,14 @@ class Config {
 			self::$config = [];
 
 			//set system wide version for php scripts
-			self::$config['version']='0.4.1.1';
+			self::$config['version']='0.4.1.2';
 
 			//set the default time chrome will wait between phone home attempst to the upload script
 			self::$config['uploadRefreshTime']=9000;
+
+			//a device running an older extension than the one built with Admin > Build Extension
+			//is asked to update itself, at most once per this many seconds; 0 = never ask
+			self::$config['extensionUpdateCheckInterval'] = 3600;
 
 			//set the default time chrome will scan the active tab for flagged words
 			self::$config['screenscrapeTime']=20000;
@@ -43,6 +47,12 @@ class Config {
 			self::$config['showNonEnterpriseDevices'] = false;
 			self::$config['filterResourceTypes'] = ["main_frame","sub_frame","xmlhttprequest","trigger_exempt"];
 			self::$config['filterViaServer'] = false;
+			//browsing history searches stop after this many seconds instead of running on in the
+			//database after the page has given up (PHP stops the page after 300 seconds)
+			self::$config['filterLogQueryTimeout'] = 120;
+			//admins see a reminder on the home page when browsing history in the database goes back
+			//more than this many days (archive it with contrib/osm-archive.sh); 0 = no reminder
+			self::$config['filterLogWarnDays'] = 90;
 			self::$config['filterViaServerGroupIgnoreNonEnterprise'] = true;
 			self::$config['filterviaserverShowBlockPage'] = false;
 			self::$config['filterviaserverDefaultFilterTypes'] = ['main_frame','sub_frame'];
@@ -51,9 +61,24 @@ class Config {
 			self::$config['enableOneRoster'] = false;
 			self::$config['enableLab'] = true;
 			self::$config['screenscrape'] = false;
+			//keep the first words of the page text in blank-type tabs (a cloaked tab shows about:blank)
+			//for these users only, as screenscrape.watch entries in the admin log; empty = off
+			//a screenscrape TRIGGER email waits up to this many seconds for screenshots taken after
+			//the trigger (the one just after it, and one screenscrapeTriggerSecondDelay seconds
+			//later), then sends with what it has; 0 = send at once with the last screenshot only
+			self::$config['screenscrapeTriggerWait'] = 60;
+			self::$config['screenscrapeTriggerSecondDelay'] = 15;
+			self::$config['screenscrapeWatchUsers'] = [];
+			self::$config['screenscrapeWatchWords'] = 100;
+			self::$config['screenscrapeWatchURLs'] = ['about:','data:','blob:'];
 			self::$config['cacheCleanupOnStartup'] = false;
 			self::$config['cacheCleanupTime'] = 0;
 			self::$config['cacheCleanupExclude'] = [];
+			//how long a cache clear from Admin > Clear User Cache waits for an offline user to check in
+			self::$config['cacheClearPendingTimeout'] = 604800; //60*60*24*7
+			//log a denied extension check-in (allowedUserDomains) at most once per this many seconds
+			//for the same user, device and session; 0 logs every attempt
+			self::$config['uploadDeniedLogInterval'] = 3600;
 			self::$config['disableGroups'] = false;
 			self::$config['debug'] = true;
 			self::$config['oneRosterUserIgnore'] = [];
@@ -171,6 +196,14 @@ class Config {
 		}
 
 		$data['entries'] = \OSM\Tools\DB::selectRaw('select * from tbl_filter_entry where enabled = 1 order by priority desc, appName asc, id asc');
+		//rules saved before the rule editor trimmed its fields (or added in the database by
+		//hand) can hold a stray space or tab that keeps them from ever matching; match them as
+		//if it were not there
+		foreach ($data['entries'] as $i => $entry){
+			foreach ($entry as $name => $value){
+				if (is_string($value)){$data['entries'][$i][$name] = trim($value);}
+			}
+		}
 
 		//write to a temp file and rename it over the cache. rename() is atomic, so a filter
 		//request reading at the same moment sees either the old file or the new one, never

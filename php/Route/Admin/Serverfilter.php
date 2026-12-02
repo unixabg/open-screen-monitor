@@ -9,13 +9,26 @@ class Serverfilter extends \OSM\Tools\Route {
 		if (count($_POST) > 0){
 			$action = $_POST['action'] ?? '';
 			foreach(($_POST['rules']??[]) as $id){
+				//the rule as it was, for the admin log: all of it for a delete, so a deleted
+				//rule can be put back from the log entry
+				$rows = \OSM\Tools\DB::select('tbl_filter_entry',['where'=>'id = :id','bindings'=>[':id'=>$id]]);
+				$rule = $rows[0] ?? null;
+				if ($rule === null){continue;}
+
 				if ($action == 'Delete'){
+					\OSM\Tools\Log::add('filter.rule.delete', $id, $rule);
 					\OSM\Tools\DB::delete('tbl_filter_entry',['fields'=>['id'=>$id]]);
 				}
 				if ($action == 'Enable'){
+					if ($rule['enabled'] != 1){
+						\OSM\Tools\Log::add('filter.rule.enable', $id, ['url' => $rule['url'], 'action' => $rule['action'], 'comment' => $rule['comment']]);
+					}
 					\OSM\Tools\DB::update('tbl_filter_entry',['id'=>$id],['enabled'=>'1']);
 				}
 				if ($action == 'Disable'){
+					if ($rule['enabled'] == 1){
+						\OSM\Tools\Log::add('filter.rule.disable', $id, ['url' => $rule['url'], 'action' => $rule['action'], 'comment' => $rule['comment']]);
+					}
 					\OSM\Tools\DB::update('tbl_filter_entry',['id'=>$id],['enabled'=>'0']);
 				}
 			}
@@ -47,11 +60,12 @@ class Serverfilter extends \OSM\Tools\Route {
 		echo '<table class="data">';
 		echo '<colgroup>';
 		echo '<col style="width:2%;">';
+		echo '<col style="width:3%;">';
 		echo '<col style="width:4%;">';
 		echo '<col style="width:4%;">';
 		echo '<col style="width:6%;">';
 		echo '<col style="width:10%;">';
-		echo '<col style="width:24%;">';
+		echo '<col style="width:21%;">';
 		echo '<col style="width:6%;">';
 		echo '<col style="width:10%;">';
 		echo '<col style="width:6%;">';
@@ -59,11 +73,13 @@ class Serverfilter extends \OSM\Tools\Route {
 		echo '<col style="width:10%;">';
 		echo '<col style="width:4%;">';
 		echo '</colgroup>';
-		echo '<tr><th></th><th>Priority</th><th>Enabled</th><th>Action</th><th>App Name</th><th>URL</th><th>Resource Type</th><th>Username</th><th>Subnet</th><th>Initiator</th><th>Comment</th><th></th></tr>';
+		echo '<tr><th></th><th>ID</th><th>Priority</th><th>Enabled</th><th>Action</th><th>App Name</th><th>URL</th><th>Resource Type</th><th>Username</th><th>Subnet</th><th>Initiator</th><th>Comment</th><th></th></tr>';
 		$rows = \OSM\Tools\DB::select('tbl_filter_entry',['order'=>'priority desc, appName asc, id asc']);
 		foreach($rows as $row){
 			echo '<tr>';
 			echo '<td><input type="checkbox" name="rules[]" value="'.$row['id'].'" /></td>';
+			//the rule id, as used in the admin log (filter.rule.* entries target it)
+			echo '<td>'.htmlentities($row['id']).'</td>';
 			echo '<td>'.htmlentities($row['priority']).'</td>';
 			echo '<td>'.htmlentities($row['enabled']).'</td>';
 			echo '<td>'.htmlentities($row['action']).'</td>';

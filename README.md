@@ -91,23 +91,51 @@ Key configuration options:
 | Key | Default | Description |
 |---|---|---|
 | `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,anotherschool.org` |
+| `uploadDeniedLogInterval` | `3600` | A refused check-in is logged at most once per this many seconds for the same user and device (`0` logs every attempt): `upload.denied` (refused by `allowedUserDomains`; with the reason, device, extension version and browser) and `upload.malformed` (unreadable data; with the error, size and the start and end of the data) |
 | `enableGoogleClassroom` | `false` | Enable Google Classroom integration on the index page |
 | `enableOneRoster` | `false` | Enable OneRoster roster sync and class monitoring |
 | `enableLab` | `true` | Enable device lab monitoring |
 | `screenscrape` | `false` | Enable page text scanning for keyword triggers |
+| `extensionUpdateCheckInterval` | `3600` | A device running an older extension than the one built with Admin > Build Extension is told to update itself right away (instead of waiting for Chrome's own check every few hours), at most once per this many seconds per session. `0` turns this off |
 | `screenscrapeTime` | `20000` | Interval in milliseconds between screenscrape checks |
 | `deviceLastUserLookback` | `7` | Number of days to look back when finding last user of a device |
 | `allTeachersGetBypass` | `true` | Automatically grant bypass monitoring permission to all teachers |
 | `showNonEnterpriseDevices` | `false` | Show non-enterprise device catch-all option on index page |
 | `debug` | `true` | Write full request/response data to disk — disable in production |
-
+| `cacheCleanupOnStartup` | `false` | Clear browser cache, cookies and site data once per browser session, at the first check-in |
+| `cacheCleanupTime` | `0` | Also clear the cache (not cookies) every N seconds; `0` turns it off |
+| `cacheCleanupExclude` | `[]` | Origins whose cookies are kept by every cache clear, e.g. `["https://accounts.google.com"]` |
+| `cacheClearPendingTimeout` | `604800` | How long a clear from Clear User Cache waits for an offline user to check in (default 7 days) |
 | `filterViaServer` | `false` | Enable server-side URL filtering |
+| `filterLogQueryTimeout` | `120` | Browsing history searches are stopped after this many seconds, with a message to narrow the search, instead of running on in the database after the page has given up |
+| `filterLogWarnDays` | `90` | Admins see the size of the browsing history on the home page, with a reminder when it goes back more than this many days; `0` turns the reminder off. Old history is moved out of the database with `contrib/osm-archive.sh` (see `contrib/README.md`) |
+| `screenscrapeTriggerWait` | `60` | Seconds a screenscrape TRIGGER email waits for screenshots taken after the trigger before it is sent. The email carries up to three: the last one before the trigger, the first one after it, and one `screenscrapeTriggerSecondDelay` seconds later. Whatever has arrived by then is sent; `0` sends at once with the last screenshot only |
+| `screenscrapeTriggerSecondDelay` | `15` | Seconds after the first post-trigger screenshot to take the second one |
+| `screenscrapeWatchUsers` | `[]` | Users whose page text in blank-type tabs is kept, e.g. `["student@example.com"]`. A cloaked tab shows `about:blank` while a site (often a game or proxy) is loaded in a frame inside it; screenscrape reads every frame, so this shows what the tab really contains. Each new page is logged once an hour as `screenscrape.watch` in the admin log. Requires screenscrape for the user's group. List only students under investigation and remove them afterwards. |
+| `screenscrapeWatchWords` | `100` | How many words of the page text `screenscrapeWatchUsers` keeps |
+| `screenscrapeWatchURLs` | `["about:","data:","blob:"]` | Tab addresses (prefixes) treated as blank-type for `screenscrapeWatchUsers`; ordinary websites are never kept |
 | `sessionTimeout` | `28800` | Web session timeout in seconds (default 8 hours) |
 | `bypassTimeout` | `28800` | Bypass group timeout in seconds (default 8 hours) |
 | `userGroupTimeout` | `28800` | User group session timeout in seconds (default 8 hours) |
 
 > **Note:** `debug` defaults to `true` which is useful during initial setup to verify the extension is communicating correctly. Check `osm-data/clients/debug-in/` to inspect incoming data. **Disable debug mode before going to production** as it writes full request data including screenshots to disk.
 
+
+### Clearing User Cache
+
+Admins can clear the browser cache, cookies and site data (local storage, IndexedDB, service
+workers) of one or more users at Admin Tools ▸ **Clear User Cache** (`/?route=Admin\Clearcache`).
+Enter email addresses, or tick students when OneRoster is enabled.
+
+- Users who are online are cleared within seconds, on every device they are using.
+- Users who are not online are cleared once, at their next check-in, if it comes within
+  `cacheClearPendingTimeout`. The page lists these waiting requests and lets you cancel them.
+- Cookies of the origins in `cacheCleanupExclude` are kept, as with the Clear Cache link in the
+  monitor and `cacheCleanupOnStartup`; their other site data is still cleared.
+- Requests and deliveries are logged (`admin.clearCache`, `clearCache.delivered`).
+
+Clearing cookies signs users out of most websites. No extension update is needed: the
+extension already supports the command.
 
 ### Server-Side URL Filtering
 
@@ -399,6 +427,14 @@ Verify settings after reload:
 php-fpm8.4 -tt 2>&1 | grep "pm"
 ```
 
+### Browsing History Growth
+
+The browsing history table `tbl_filter_log` gains a row for every filtered request and OSM
+never trims it, so it becomes by far the largest part of the database (tens of gigabytes
+a month on a busy server). Admins see its size and how far back it goes on the home page.
+Schedule `contrib/osm-archive.sh` to move old days out of the database into compressed
+files; see [contrib/README.md](contrib/README.md).
+
 ### MariaDB Tuning
 
 Default MariaDB settings are conservative and will need tuning for production deployments.
@@ -540,8 +576,22 @@ make check
   Variables: `PHP_VER`, `OSM_DIR`, `DATA_DIR`, `DB_NAME`, `DB_USER`, `WEB_USER`, `NGINX_SITE`, `NGINX_IPV6`, `CERT_DIR`, `OSM_HOST`, `CERT_DAYS`, `LE_EMAIL`, `LE_TEST`, `FPM_MAX_CHILDREN`, `FPM_START`, `FPM_MIN_SPARE`, `FPM_MAX_SPARE`, `OSM_TZ`.
 - IPv4-only hosts: if the kernel has no IPv6, the nginx site is installed
   without the `[::]:443` listen line. Force it either way with `NGINX_IPV6=no` or `NGINX_IPV6=yes`.
-- Upgrading: `git pull && make upgrade`, then if the schema version changed, sign in
-  as an admin and open `/?route=Admin\Upgrade`.
+- Upgrading, including installs made with older instructions: `git pull`, then
+  `make install` and `make check`. `make install` keeps the existing nginx site, certificate,
+  database and PHP tuning, and adds what is new. A site whose HTTPS is set up another way (for
+  example by certbot's nginx plugin) is detected: its certificate is used and checked, and no
+  self signed one is made. If the schema version changed, sign in as an admin and open
+  `/?route=Admin\Upgrade`. (`make upgrade` only replaces the code.)
+- Schema 8 widens the browsing history ids (`tbl_filter_log.id`) from `INT` to
+  `BIGINT UNSIGNED`. Ids are never reused, even after old history is archived, and a signed
+  `INT` stops at 2,147,483,647; `make check` shows how much is used and warns from 75%.
+  New installs start with the wide column. On an existing install, choose one:
+  - **The Upgrade page step** copies the table online, with the site running (MariaDB 11.2 or
+    later, as on Debian trixie). It needs free disk for a second copy of `tbl_filter_log` and can
+    take hours on a large table; run it in `screen` or `tmux`. An older MariaDB refuses it at once
+    without changing anything.
+  - **`contrib/osm-history-rebuild.sh`** (`copy`, then `swap`) works on any MariaDB version and
+    records schema 8 itself when it swaps; see contrib/README.md.
 - `make uninstall` removes the code and nginx site but keeps data and database.
   `make purge CONFIRM=yes` also deletes `/var/www/osm-data` and the database. It keeps a
   Let's Encrypt certificate, because Let's Encrypt limits how many certificates for the same

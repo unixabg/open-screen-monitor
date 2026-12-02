@@ -16,9 +16,20 @@ class Upload extends \OSM\Tools\Route {
 
 		$dataDir = $GLOBALS['dataDir'];
 		$toReturn = [];
-		$data = json_decode($_POST['data'],true);
+		$data = \OSM\Tools\ExtensionData::decode($_POST['data'], $error);
 		if (is_null($data)){
-			\OSM\Tools\Log::add('upload.malformed', $_SERVER['REMOTE_ADDR'], ['raw'=>substr($_POST['data'],0,200)]);
+			//what can still be read, to find the device and why: the error, the size, and the
+			//end of the data (cut off in transit if it does not end in })
+			$raw = (string)$_POST['data'];
+			preg_match('/"email":"([^"\\\\]{1,255})"/', $raw, $email);
+			preg_match('/"deviceID":"([^"\\\\]{1,63})"/', $raw, $device);
+			$this->logThrottled('upload.malformed', $email[1] ?? $_SERVER['REMOTE_ADDR'], [
+				'error' => $error,
+				'bytes' => strlen($raw),
+				'deviceID' => $device[1] ?? '',
+				'start' => substr($raw, 0, 200),
+				'end' => strlen($raw) > 200 ? substr($raw, -100) : '',
+			], ($email[1] ?? '').'|'.$_SERVER['REMOTE_ADDR']);
 			http_response_code(400);
 			die();
 		}
@@ -55,7 +66,17 @@ class Upload extends \OSM\Tools\Route {
 			$domains = array_map('trim', explode(',', $allowedUserDomains));
 			$emailDomain = substr($email, strrpos($email, '@') + 1);
 			if ($email == 'unknown' || !in_array($emailDomain, $domains)) {
-				\OSM\Tools\Log::add('upload.denied', $email);
+				//log enough to find the device and why it was turned away
+				$this->logThrottled('upload.denied', $email, [
+					'reason' => $email == 'unknown'
+						? 'no signed-in account (browser profile not signed in to Google)'
+						: 'domain not in allowedUserDomains: '.$emailDomain,
+					'deviceID' => $deviceID,
+					'device' => $deviceID == 'non-enterprise-device' ? '' : $this->niceName($deviceID),
+					'extensionVersion' => $data['manifestVersion'] ?? '',
+					'userAgent' => substr($data['userAgent'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
+					'sessionID' => $sessionID,
+				], $email.'|'.$deviceID.'|'.$sessionID);
 				http_response_code(403);
 				die();
 			}
@@ -80,7 +101,7 @@ class Upload extends \OSM\Tools\Route {
 
 		//this is just to help keep collisions on the session id from happening
 		//if these values change it may cause issues
-		$sessionID .= '--'.md5($deviceID.$email);
+		$sessionID = \OSM\Tools\ExtensionData::sessionKey($sessionID, $deviceID, $email);
 
 		//this tells if client is active
 		\OSM\Tools\TempDB::set('ping-device/'.bin2hex($deviceID).'/'.$sessionID, '');
@@ -120,6 +141,9 @@ class Upload extends \OSM\Tools\Route {
 				'id'=>$tab['id'],
 				'title'=>$tab['title'],
 				'url'=>$tab['url'],
+				//playing sound and not muted; the monitor marks these, as a video can play
+				//in a background tab or another window while the screenshot shows something else
+				'audible'=>!empty($tab['audible']) && empty($tab['mutedInfo']['muted']),
 			];
 		}
 		\OSM\Tools\TempDB::set('tabs/'.$sessionID, json_encode($tabs));
@@ -136,6 +160,18 @@ class Upload extends \OSM\Tools\Route {
 		foreach($rows as $key => $value){
 			$toReturn['commands'][] = json_decode($value,true);
 			\OSM\Tools\TempDB::del($key);
+		}
+
+		//cache clear requested in Admin\Clearcache while this user was not online
+		if ($request = \OSM\Tools\ClearCache::takePending(strtolower($email))){
+			foreach (\OSM\Tools\ClearCache::commands() as $cmd){
+				$toReturn['commands'][] = $cmd;
+			}
+			\OSM\Tools\Log::add('clearCache.delivered', $email, [
+				'deviceID' => $deviceID,
+				'requestedBy' => $request['requestedBy'] ?? '',
+				'requested' => isset($request['requested']) ? date('Y-m-d H:i:s', $request['requested']) : '',
+			]);
 		}
 
 		//populate filtermessage
@@ -185,38 +221,9 @@ class Upload extends \OSM\Tools\Route {
 
 		//big clear the cache on startup (including cookies)
 		if (\OSM\Tools\Config::get('cacheCleanupOnStartup') && !isset($data['cacheClearedOnStartup'])){
-			$toReturn['commands'][] = ['action'=>'removeBrowsingData',
-				'options'=>[
-					'since'=>0,
-					'originTypes'=>[
-						'unprotectedWeb'=>true,
-						'protectedWeb'=>true,
-					],
-					'excludeOrigins'=>\OSM\Tools\Config::get('cacheCleanupExclude')
-				],
-				'dataToRemove'=>[
-					'appcache'=>true,
-					'cache'=>true,
-					'cacheStorage'=>true,
-					'cookies'=>true,
-				],
-			];
-			$toReturn['commands'][] = ['action'=>'removeBrowsingData',
-				'options'=>[
-					'since'=>0,
-					'originTypes'=>[
-						'unprotectedWeb'=>true,
-						'protectedWeb'=>true,
-					],
-				],
-				'dataToRemove'=>[
-					'fileSystems'=>true,
-					'indexedDB'=>true,
-					'localStorage'=>true,
-					'serviceWorkers'=>true,
-					'webSQL'=>true,
-				],
-			];
+			foreach (\OSM\Tools\ClearCache::commands() as $cmd){
+				$toReturn['commands'][] = $cmd;
+			}
 			$toReturn['commands'][] = ['action'=>'setData','key'=>'cacheClearedOnStartup','value'=>true];
 		}
 
@@ -244,6 +251,23 @@ class Upload extends \OSM\Tools\Route {
 		$time = \OSM\Tools\Config::get('uploadRefreshTime');
 		if (($data['refreshTime'] ?? '') != $time){
 			$toReturn['commands'][] = ['action'=>'changeRefreshTime','time'=>$time];
+		}
+
+		//ask an out-of-date extension to update itself: the extension built with
+		//Admin > Build Extension (update.xml) is newer than the one this device runs.
+		//Chrome otherwise checks only at startup and every few hours. The extension
+		//reloads itself when Chrome finds the update; Chrome throttles update checks,
+		//so ask at most once per extensionUpdateCheckInterval seconds per session
+		$updateInterval = intval(\OSM\Tools\Config::get('extensionUpdateCheckInterval'));
+		$running = (string)($data['manifestVersion'] ?? '');
+		if ($updateInterval > 0 && $running != ''){
+			$built = \OSM\Route\Admin\Buildextension::builtExtension();
+			if ($built !== null
+				&& version_compare($running, $built['version'], '<')
+				&& \OSM\Tools\TempDB::get('updatecheck/'.$sessionID) === null){
+				\OSM\Tools\TempDB::set('updatecheck/'.$sessionID, $built['version'], $updateInterval);
+				$toReturn['commands'][] = ['action'=>'requestUpdateCheck'];
+			}
 		}
 
 		$time = \OSM\Tools\Config::get('screenscrapeTime');
@@ -313,5 +337,24 @@ class Upload extends \OSM\Tools\Route {
 		//send it back
 		header('Content-Type: application/json');
 		die(json_encode($toReturn));
+	}
+
+	//A refused extension keeps checking in every few seconds, so the same refusal is logged
+	//at most once per uploadDeniedLogInterval for the same $throttleKey (0 logs every attempt);
+	//the next entry says how many attempts there were since the last one.
+	private function logThrottled($type, $targetid, $details, $throttleKey){
+		$key = md5($type.'|'.$throttleKey);
+		$interval = intval(\OSM\Tools\Config::get('uploadDeniedLogInterval'));
+		$attempts = intval(\OSM\Tools\TempDB::get($type.'-count/'.$key) ?? 0) + 1;
+		if ($interval > 0 && \OSM\Tools\TempDB::get($type.'/'.$key) !== null){
+			\OSM\Tools\TempDB::set($type.'-count/'.$key, (string)$attempts, 86400);
+			return;
+		}
+		if ($attempts > 1){$details['attemptsSinceLastLogged'] = $attempts;}
+		\OSM\Tools\Log::add($type, $targetid, array_filter($details, fn($v) => $v !== '' && $v !== null));
+		if ($interval > 0){
+			\OSM\Tools\TempDB::set($type.'/'.$key, '1', $interval);
+		}
+		\OSM\Tools\TempDB::del($type.'-count/'.$key);
 	}
 }
