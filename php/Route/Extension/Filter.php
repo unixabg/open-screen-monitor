@@ -65,11 +65,13 @@ class Filter extends \OSM\Tools\Route {
 
 		//what decided the action, for the browsing history (see Tools\FilterLog)
 		$ruleID = 0;
+		//the rule that matched (REWRITE needs its URL and Rewrite to)
+		$matched = [];
 
 		//first check whitelist
 		$filter = \OSM\Tools\Config::getFilter();
 		foreach($filter['entries'] as $entry){
-			if (!in_array($entry['action'],['ALLOW','BLOCK','BLOCKPAGE','BLOCKNOTIFY'])){continue;}
+			if (!in_array($entry['action'],['ALLOW','BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE'])){continue;}
 
 			if ($entry['resourceType'] == '') {
 				if (!in_array($data['type'],$defaultTypes)){continue;}
@@ -93,6 +95,7 @@ class Filter extends \OSM\Tools\Route {
 				$action = $entry['action'];
 				$comment = $entry['comment'];
 				$ruleID = intval($entry['id']);
+				$matched = $entry;
 				break;
 			}
 		}
@@ -115,6 +118,18 @@ class Filter extends \OSM\Tools\Route {
 				}
 				//on the group's list decides it; off the list is the group's default
 				if ($found){$ruleID = \OSM\Tools\FilterLog::GROUP_LIST;}
+			}
+		}
+
+		//REWRITE: send the request to the rule's Rewrite to address, made from the request's
+		//address with the rule's regex ($1, $2.. are its groups). See rewriteURL.
+		if ($action == 'REWRITE'){
+			$newURL = self::rewriteURL($data['url'], $matched['url'] ?? '', $matched['rewrite'] ?? '');
+			if ($newURL === null){
+				$action = 'ALLOW';
+			} else {
+				$toReturn['commands'][] = ['action'=>'BLOCKPAGE','data'=>$newURL];
+				$toReturn['return']['cancel'] = true;
 			}
 		}
 
@@ -230,5 +245,24 @@ class Filter extends \OSM\Tools\Route {
 				}
 			}
 		}
+	}
+
+	//The address a REWRITE rule sends $url to: the rule's regex (its URL, which must start
+	//with regex:) applied to $url with $rewrite as the replacement, so $1, $2.. are the
+	//regex's groups, e.g. URL regex:^https://old\.example\.com/(.*) with Rewrite to
+	//https://new.example.com/$1. Null, so the request is allowed unchanged, when the result
+	//is not an http(s) address, is the same address, or would match the rule again (which
+	//would send the tab round in a loop), or when the rule is not a usable regex rewrite.
+	public static function rewriteURL($url, $pattern, $rewrite){
+		if (substr($pattern,0,6) != 'regex:' || trim($rewrite) == ''){return null;}
+		$regex = '/'.str_replace('/','\/',substr($pattern,6)).'/';
+		try {
+			$new = preg_replace($regex, $rewrite, $url, 1);
+			if (!is_string($new) || $new === $url || !preg_match('#^https?://[^\s/]+#i', $new)){return null;}
+			if (preg_match($regex, $new)){return null;}
+		} catch (\Throwable $e){
+			return null;
+		}
+		return $new;
 	}
 }

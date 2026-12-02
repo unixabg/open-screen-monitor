@@ -103,7 +103,9 @@ class Serverfilter extends \OSM\Tools\Route {
 			echo '<td>'.htmlentities($row['appName']).'</td>';
 			[$scope, $scopeClass] = self::appliesTo($row, $appClasses);
 			echo '<td class="'.$scopeClass.'">'.htmlentities($scope).'</td>';
-			echo '<td class="truncate" title="'.htmlentities($row['url']).'">'.htmlentities($row['url']).'</td>';
+			//a REWRITE rule's URL cell also shows where it sends requests
+			$urlText = $row['url'].(($row['action'] == 'REWRITE' && ($row['rewrite'] ?? '') != '') ? ' → '.$row['rewrite'] : '');
+			echo '<td class="truncate" title="'.htmlentities($urlText).'">'.htmlentities($urlText).'</td>';
 			echo '<td>'.htmlentities($row['resourceType']).'</td>';
 			echo '<td>'.htmlentities($row['username']).'</td>';
 			echo '<td>'.htmlentities($row['subnet']).'</td>';
@@ -132,7 +134,7 @@ class Serverfilter extends \OSM\Tools\Route {
 			$using = $appClasses[$row['appName']] ?? 0;
 			$classes = $using.' class'.($using == 1 ? '' : 'es');
 			if (!$enabled){return ['Not offered to teachers ('.$classes.' had it on)', 'scope-off'];}
-			$where = $row['action'] == 'ALLOW' ? 'App' : 'Block option';
+			$where = $row['action'] == 'ALLOW' ? 'App' : ($row['action'] == 'REWRITE' ? 'Rewrite option' : 'Block option');
 			return [$where.' for classes: '.$classes.' using it', 'scope-app'];
 		}
 		if (!$enabled){return ['Off', 'scope-off'];}

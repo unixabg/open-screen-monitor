@@ -36,6 +36,16 @@ class DB {
 		return self::conn()->rollBack();
 	}
 
+	//whether a table has a column (e.g. one a schema step adds that may not be applied yet)
+	public static function hasColumn($table, $column){
+		static $known = [];
+		$key = $table.'.'.$column;
+		if (!isset($known[$key])){
+			$known[$key] = count(self::selectRaw('SHOW COLUMNS FROM `'.str_replace('`','',$table).'` LIKE '.self::conn()->quote($column))) > 0;
+		}
+		return $known[$key];
+	}
+
 	//id of the row the last insert on this connection created
 	public static function lastInsertId(){
 		return self::conn()->lastInsertId();

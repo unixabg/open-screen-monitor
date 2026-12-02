@@ -328,6 +328,22 @@ Resource Type: SCREENSCRAPE | Action: TRIGGER | Initiator: 1,badword|otherword |
 Resource Type: SCREENSCRAPE | Action: BLOCKPAGE | Initiator: 3,badword
 ```
 
+**Send requests to another address (REWRITE, schema 11):**
+```
+URL: regex:^https://old\.example\.com/(.*) | Action: REWRITE | Rewrite to: https://new.example.com/$1
+```
+_(The URL must be a `regex:` pattern; Rewrite to is the new address, with `$1`, `$2`.. for the
+pattern's groups. The request is allowed unchanged when the result is not an http(s) address,
+is the same address, or would match the rule again. With an App Name, teachers can turn it on
+for a class. The rule list shows `URL → Rewrite to`.)_
+
+**Send Google AI Mode to Google's plain Web results instead of blocking it:**
+```
+URL: regex:(?i)^(https://www\.google\.[a-z.]+/search\?(?:[^#]*&)?)udm=50(&|#|$) | Action: REWRITE | Rewrite to: ${1}udm=14$2 | Resource Type: main_frame
+```
+_(`udm=14` is Google's links-only view, without AI Overview or AI Mode; the search terms and
+other parameters, e.g. `safe=active`, are kept.)_
+
 **Suppress a trigger for a specific safe URL (evaluated before the TRIGGER rule):**
 ```
 URL: https://safepage.com | Action: TRIGGER_EXEMPT | Priority: 20

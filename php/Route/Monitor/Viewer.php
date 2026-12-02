@@ -523,7 +523,7 @@ div.notInGroup {border: 5px solid yellow !important;}
 			return $html;
 		};
 		echo '<div id="divApps"><br /><b>Apps</b>'.$appList(['ALLOW'], 'apps').'</div>';
-		$blockApps = $appList(['BLOCK','BLOCKPAGE','BLOCKNOTIFY'], 'blockapps');
+		$blockApps = $appList(['BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE'], 'blockapps');
 		if ($blockApps != ''){
 			echo '<div id="divBlockApps"><br /><b>Block for this class</b>'.$blockApps.'</div>';
 		}

@@ -43,7 +43,7 @@ class Filterlog extends \OSM\Tools\Route {
 		$actions = [''=>'','ALLOW'=>'Allowed Requests','BLOCK'=>'Filtered Requests','TRIGGER'=>'Trigger','TRIGGER_EXEMPTION'=>'Trigger Exemptions'];
 		$actionTypes = [
 			'ALLOW' => ['ALLOW'],
-			'BLOCK' => ['BLOCK','BLOCKPAGE','BLOCKNOTIFY','KEYWORDBLOCK','REDIRECT','CANCEL'],
+			'BLOCK' => ['BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE','KEYWORDBLOCK','REDIRECT','CANCEL'],
 			'TRIGGER' => ['TRIGGER'],
 			'TRIGGER_EXEMPTION' => ['TRIGGER_EXEMPTION'],
 		];

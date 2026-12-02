@@ -4,7 +4,7 @@ CREATE TABLE `tbl_config` (
   PRIMARY KEY (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO `tbl_config` (`name`, `value`) VALUES ('dbSchemaVersion', '10');
+INSERT INTO `tbl_config` (`name`, `value`) VALUES ('dbSchemaVersion', '11');
 
 CREATE TABLE `tbl_filter_entry` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -18,6 +18,7 @@ CREATE TABLE `tbl_filter_entry` (
   `comment` varchar(2047) NOT NULL DEFAULT '',
   `priority` int(7) NOT NULL DEFAULT 50,
   `appName` varchar(31) NOT NULL DEFAULT '',
+  `rewrite` varchar(2083) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 10;
+	const DB_SCHEMA_VERSION = 11;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -42,6 +42,8 @@ class Upgrade extends \OSM\Tools\Route {
 		//changes the table definition, whatever the table's size (MariaDB 10.3 or later);
 		//where it cannot, MariaDB refuses at once instead of copying the table
 		10 => "ALTER TABLE tbl_filter_log ADD COLUMN IF NOT EXISTS ruleid int(11) DEFAULT NULL, ALGORITHM=INSTANT;",
+		//REWRITE rules: the address a matching request is sent to ($1.. from the rule's regex)
+		11 => "ALTER TABLE tbl_filter_entry ADD COLUMN IF NOT EXISTS rewrite varchar(2083) NOT NULL DEFAULT '';",
 	];
 
 	public function action(){
