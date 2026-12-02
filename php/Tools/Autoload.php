@@ -31,7 +31,9 @@ spl_autoload_register(function ($className) {
 //turn errors into exceptions
 set_error_handler(
 	function($level, $error, $file, $line){
-		if(error_reporting() === 0){return false;}
+		//an error silenced with @ is left alone. PHP 8 no longer sets error_reporting() to 0
+		//under @ (it masks it), so test the error's level against it
+		if(!(error_reporting() & $level)){return false;}
 		throw new \ErrorException($error, -1, $level, $file, $line);
 	},
 	E_ALL
