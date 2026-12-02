@@ -63,6 +63,9 @@ class Filter extends \OSM\Tools\Route {
 		//this may need to be switched to a cache file like entries below
 		$group = \OSM\Tools\Config::getGroup($data['filterID']);
 
+		//what decided the action, for the browsing history (see Tools\FilterLog)
+		$ruleID = 0;
+
 		//first check whitelist
 		$filter = \OSM\Tools\Config::getFilter();
 		foreach($filter['entries'] as $entry){
@@ -88,6 +91,7 @@ class Filter extends \OSM\Tools\Route {
 			if ($this->testURL($data,$entry['url'])){
 				$action = $entry['action'];
 				$comment = $entry['comment'];
+				$ruleID = intval($entry['id']);
 				break;
 			}
 		}
@@ -108,6 +112,8 @@ class Filter extends \OSM\Tools\Route {
 				} else {
 					$action = ($found ? 'BLOCKPAGE' : 'ALLOW');
 				}
+				//on the group's list decides it; off the list is the group's default
+				if ($found){$ruleID = \OSM\Tools\FilterLog::GROUP_LIST;}
 			}
 		}
 
@@ -145,7 +151,7 @@ class Filter extends \OSM\Tools\Route {
 		$this->sendAndClose(json_encode($toReturn));
 
 		//log it
-		\OSM\Tools\DB::insert('tbl_filter_log',[
+		\OSM\Tools\FilterLog::insert([
 			'date' => date('Y-m-d',$now),
 			'time' => date('H:i:s',$now),
 			'ip' => $_SERVER['REMOTE_ADDR'],
@@ -155,6 +161,7 @@ class Filter extends \OSM\Tools\Route {
 			'type' => $data['type'],
 			'url' => substr($data['url'],0,2047),
 			'initiator' => substr($data['initiator'],0,1023),
+			'ruleid' => $ruleID,
 		]);
 
 		//look for email triggers
@@ -174,7 +181,7 @@ class Filter extends \OSM\Tools\Route {
 
 			if ($this->testURL($data,$entry['url'])){
 				// Log action to log file
-				\OSM\Tools\DB::insert('tbl_filter_log',[
+				\OSM\Tools\FilterLog::insert([
 					'date' => date('Y-m-d',$now),
 					'time' => date('H:i:s',$now),
 					'ip' => $_SERVER['REMOTE_ADDR'],
@@ -183,8 +190,10 @@ class Filter extends \OSM\Tools\Route {
 					'action' => $entry['action'],
 					'type' => substr('trigger word: '.$entry['url'],0,63),
 					//which rule fired, shown with the rule's comment in the browsing history
+					//(initiator too, for rows read without ruleid, e.g. restored archives)
 					'initiator' => 'rule:'.$entry['id'],
 					'url' => substr($data['url'],0,2047),
+					'ruleid' => intval($entry['id']),
 				]);
 
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){

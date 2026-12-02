@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 9;
+	const DB_SCHEMA_VERSION = 10;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -38,6 +38,10 @@ class Upgrade extends \OSM\Tools\Route {
 			."announcementid int(11) NOT NULL, username varchar(63) NOT NULL, "
 			."dismissed datetime NOT NULL DEFAULT current_timestamp(), "
 			."PRIMARY KEY (announcementid, username)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
+		//the filter rule that decided each history row (see Tools\FilterLog). INSTANT only
+		//changes the table definition, whatever the table's size (MariaDB 10.3 or later);
+		//where it cannot, MariaDB refuses at once instead of copying the table
+		10 => "ALTER TABLE tbl_filter_log ADD COLUMN IF NOT EXISTS ruleid int(11) DEFAULT NULL, ALGORITHM=INSTANT;",
 	];
 
 	public function action(){
@@ -70,7 +74,10 @@ class Upgrade extends \OSM\Tools\Route {
 						.'Alternatively run contrib/osm-history-rebuild.sh, which makes this change while it copies '
 						.'and records schema version 8 when it swaps.</p>';
 				}
-				if (stripos($sql, 'tbl_filter_log') !== false && stripos($sql, 'BIGINT') === false){
+				if (stripos($sql, 'ALGORITHM=INSTANT') !== false){
+					echo '<p>This is instant, however large tbl_filter_log is: it only changes the table definition '
+						.'(MariaDB 10.3 or later). If MariaDB cannot do it instantly it refuses at once, changing nothing.</p>';
+				} elseif (stripos($sql, 'tbl_filter_log') !== false && stripos($sql, 'BIGINT') === false){
 					echo '<p>tbl_filter_log can be very large: this can take a long time and needs free disk space of about '
 						.'a tenth of the table. Run it in screen or tmux so a dropped connection does not stop it.</p>';
 				}

@@ -441,6 +441,18 @@ Verify settings after reload:
 php-fpm8.4 -tt 2>&1 | grep "pm"
 ```
 
+### Which Rule Decided a Request
+
+Each browsing history row records what decided its action (schema 10). View Browsing History
+shows it as **Rule:** with the rule's number and comment, e.g. `Rule: #351 Block anything movie`,
+or `Rule: group list` when a lab's or class's own allow/block list decided it; rows allowed
+by default show no rule. The **Rule** search box finds the rows of one rule (its number, or
+`group`) within the searched date or date range. Rows written before schema 10 and history
+restored from archive files have no rule.
+
+Schema 10 adds the column instantly, however large the table (MariaDB 10.3 or later).
+Until it is applied, history is logged as before, without the rule.
+
 ### Browsing History Growth
 
 The browsing history table `tbl_filter_log` gains a row for every filtered request and OSM

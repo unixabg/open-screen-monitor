@@ -333,6 +333,9 @@ With cron instead: `30 1 * * * KEEP_DAYS=60 /usr/local/sbin/osm-archive`.
 
 #### Searching and restoring archived history
 
+Archive files keep the ten columns below; the rule that decided each row (`ruleid`, schema 10)
+is not archived, so restored rows show no rule.
+
 The files are plain text once unpacked, so they can be searched where they are:
 
 ```bash
@@ -368,7 +371,8 @@ production-size table.
 Copies the rows of `tbl_filter_log` into a fresh table and swaps the two. Use it when
 MariaDB reports `Index for table 'tbl_filter_log' is corrupt`, when an index build on the
 table keeps failing, or to hand the space of archived history back to the disk. The new
-table has every index of the current schema and takes only the disk its rows need.
+table has every index of the current schema and takes only the disk its rows need. It
+copies the rule numbers too (`ruleid`, schema 10) when the table has them.
 
 It is also the way to **widen the history ids** (schema 8) on any MariaDB version: the new
 table's `id` is `BIGINT UNSIGNED`, and when the site is at schema 6 or 7, `swap` records

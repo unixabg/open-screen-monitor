@@ -49,6 +49,8 @@ class Screenscrape extends \OSM\Tools\Route {
 		$comment = '';
 		$word = '';
 		$count = 1;
+		//the rule that blocked, for the browsing history (see Tools\FilterLog)
+		$ruleID = 0;
 
 		//go through filter for block actions
 		$filter = \OSM\Tools\Config::getFilter();
@@ -75,6 +77,7 @@ class Screenscrape extends \OSM\Tools\Route {
 			if ($word != ''){
 				$action = $entry['action'];
 				$comment = $entry['comment'];
+				$ruleID = intval($entry['id']);
 				break;
 			}
 		}
@@ -113,7 +116,7 @@ class Screenscrape extends \OSM\Tools\Route {
 		$this->watch($data, $rawText);
 
 		//log it
-		\OSM\Tools\DB::insert('tbl_filter_log',[
+		\OSM\Tools\FilterLog::insert([
 			'date' => date('Y-m-d',$now),
 			'time' => date('H:i:s',$now),
 			'ip' => $_SERVER['REMOTE_ADDR'],
@@ -122,6 +125,7 @@ class Screenscrape extends \OSM\Tools\Route {
 			'action' => $action,
 			'type' => '',
 			'url' => substr($data['url'],0,2047),
+			'ruleid' => $ruleID,
 		]);
 
 		//look for email triggers
@@ -147,7 +151,7 @@ class Screenscrape extends \OSM\Tools\Route {
 
 			if ($word != ''){
 				// Log action to log file
-				\OSM\Tools\DB::insert('tbl_filter_log',[
+				\OSM\Tools\FilterLog::insert([
 					'date' => date('Y-m-d',$now),
 					'time' => date('H:i:s',$now),
 					'ip' => $_SERVER['REMOTE_ADDR'],
@@ -156,8 +160,10 @@ class Screenscrape extends \OSM\Tools\Route {
 					'action' => $entry['action'],
 					'type' => substr('trigger word: '.$word,0,63),
 					//which rule fired, shown with the rule's comment in the browsing history
+					//(initiator too, for rows read without ruleid, e.g. restored archives)
 					'initiator' => 'rule:'.$entry['id'],
 					'url' => substr($data['url'],0,2047),
+					'ruleid' => intval($entry['id']),
 				]);
 
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){

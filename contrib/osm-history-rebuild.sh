@@ -46,7 +46,8 @@ readonly LIVE="tbl_filter_log"
 readonly NEW="tbl_filter_log_new"
 readonly OLD="tbl_filter_log_old"
 # (not named COLUMNS: bash keeps the terminal width in that variable)
-readonly FIELDS="id,ip,username,deviceid,action,type,url,date,time,initiator"
+# ruleid (schema 10) is added below when the tables have it
+FIELDS="id,ip,username,deviceid,action,type,url,date,time,initiator"
 # the secondary indexes of the current schema (sample_config/setup.sql)
 readonly INDEXES="ADD INDEX filterlogdate (date), ADD INDEX idx_date_time_username (date, time, username), ADD INDEX idx_deviceid_date (deviceid, date, username, time), ADD INDEX idx_date_username (date, username)"
 readonly INDEX_COUNT=4
@@ -73,6 +74,17 @@ sql(){ MYSQL_PWD="$DB_PASS" mysql -h "${DB_HOST:-localhost}" -u "$DB_USER" --bat
 [ "$(sql "SELECT 1")" = 1 ] || fail "cannot connect to database $DB_NAME as $DB_USER"
 
 exists(){ [ "$(sql "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1'")" = 1 ]; }
+has_column(){ [ "$(sql "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1' AND COLUMN_NAME = '$2'")" = 1 ]; }
+
+# copy ruleid, the rule that decided each row (schema 10), when the live table has it and a
+# copy already started has it too (a copy started before schema 10 was applied does not:
+# 'abandon' and start again to keep it)
+if has_column "$LIVE" ruleid && { ! exists "$NEW" || has_column "$NEW" ruleid; }; then
+	FIELDS="$FIELDS,ruleid"
+elif has_column "$LIVE" ruleid; then
+	echo "osm-history-rebuild: $NEW was started before ruleid existed; its rows will have no rule numbers ('abandon' and copy again to keep them)" >&2
+fi
+readonly FIELDS
 # highest id of a table, 0 when empty; read from the end of the primary key, so instant
 max_id(){ sql "SELECT IFNULL(MAX(id),0) FROM $1"; }
 secondary_indexes(){ sql "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1' AND INDEX_NAME <> 'PRIMARY'"; }

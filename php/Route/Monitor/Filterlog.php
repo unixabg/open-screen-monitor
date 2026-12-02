@@ -55,6 +55,14 @@ class Filterlog extends \OSM\Tools\Route {
 		$devicesearch = $_POST['devicesearch'] ?? '';
 		$type = $_POST['type'] ?? '';
 		$initiator = $_POST['initiator'] ?? '';
+		//the rule that decided a row: its number, or "group" for a group's allow/block list
+		$ruleSearch = trim($_POST['rule'] ?? '');
+		$ruleValue = null;
+		if (preg_match('/^#?(\d+)$/', $ruleSearch, $m)){
+			$ruleValue = intval($m[1]);
+		} elseif (strcasecmp($ruleSearch, 'group') == 0){
+			$ruleValue = \OSM\Tools\FilterLog::GROUP_LIST;
+		}
 
 
 		$this->title = 'Open Screen Monitor - Log Viewer';
@@ -98,8 +106,8 @@ class Filterlog extends \OSM\Tools\Route {
 					$rangeError = 'End date must be on or after start date.';
 				} elseif ($rangeDays > $maxRangeDays){
 					$rangeError = 'Date range exceeds maximum of '.$maxRangeDays.' days. Please narrow your selection.';
-				} elseif ($urlfilter == '' && $username == '' && $action == '' && $device == '' && $deviceid == '' && $devicesearch == ''){
-					$rangeError = 'Multi-day searches require at least one filter (URL, Username, Action, or Device) to limit result size.';
+				} elseif ($urlfilter == '' && $username == '' && $action == '' && $device == '' && $deviceid == '' && $devicesearch == '' && $ruleSearch == ''){
+					$rangeError = 'Multi-day searches require at least one filter (URL, Username, Action, Device, or Rule) to limit result size.';
 				} else {
 					$where[] = 'date BETWEEN :date AND :enddate';
 					$bindings[':date'] = $date;
@@ -137,6 +145,19 @@ class Filterlog extends \OSM\Tools\Route {
 			if ($initiator != ''){
 				$where[] = 'initiator = :initiator';
 				$bindings[':initiator'] = $initiator;
+			}
+			if ($ruleSearch != '' && $rangeError == ''){
+				if ($ruleValue === null){
+					$rangeError = 'Rule must be a rule number (as shown in Server Filter Lists) or "group".';
+					$results .= '<p style="color:red;font-weight:bold;">'.htmlentities($rangeError).'</p>';
+				} elseif (!\OSM\Tools\FilterLog::hasRuleID()){
+					$rangeError = 'Searching by rule needs database schema 10 (Admin > Upgrade).';
+					$results .= '<p style="color:red;font-weight:bold;">'.htmlentities($rangeError).'</p>';
+				} else {
+					//no index on ruleid: within the searched date(s) it is matched row by row
+					$where[] = 'ruleid = :ruleid';
+					$bindings[':ruleid'] = $ruleValue;
+				}
 			}
 
 			if (!isset($_POST['showadvanced'])){
@@ -240,12 +261,14 @@ class Filterlog extends \OSM\Tools\Route {
 				$results .= '<p style="color:#b00;font-weight:bold;">Showing the most recent '.number_format($maxResults).' of '.number_format($totalMatches).' matching entries. Narrow your search (add a username, URL filter, or device) to see complete results.</p>';
 			}
 
-			//trigger rows name the rule that fired (written by the server as rule:<id>); look up their comments
+			//the rule that decided each row: ruleid (schema 10), or for trigger rows written before it,
+			//rule:<id> in initiator; look up the rules' comments
 			$ruleComments = [];
 			$ruleIDs = [];
 			foreach ($rows as $row){
-				if (in_array($row['action'], ['TRIGGER','TRIGGER_EXEMPT']) && preg_match('/^rule:(\d+)$/', $row['initiator'], $m)){
-					$ruleIDs[intval($m[1])] = true;
+				$id = self::rowRule($row);
+				if ($id !== null && $id > 0){
+					$ruleIDs[$id] = true;
 				}
 			}
 			if (!empty($ruleIDs)){
@@ -275,11 +298,13 @@ class Filterlog extends \OSM\Tools\Route {
 					if ($word != ''){
 						$results .= '<br /><b>Trigger:</b> '.htmlentities($word);
 					}
-					if (preg_match('/^rule:(\d+)$/', $row['initiator'], $m)){
-						$id = intval($m[1]);
-						$comment = $ruleComments[$id] ?? null;
-						$results .= '<br /><b>Rule:</b> #'.$id.($comment === null ? ' (no longer exists)' : ($comment != '' ? ' '.htmlentities($comment) : ''));
-					}
+				}
+				$id = self::rowRule($row);
+				if ($id !== null && $id > 0){
+					$comment = $ruleComments[$id] ?? null;
+					$results .= '<br /><b>Rule:</b> #'.$id.($comment === null ? ' (no longer exists)' : ($comment != '' ? ' '.htmlentities($comment) : ''));
+				} elseif ($id === \OSM\Tools\FilterLog::GROUP_LIST){
+					$results .= '<br /><b>Rule:</b> group list';
 				}
 				if (isset($_POST['showadvanced'])) {
 					//type and initiator come from unauthenticated extension requests
@@ -334,6 +359,7 @@ class Filterlog extends \OSM\Tools\Route {
 		echo '<br />Username:<br /><input type="text" name="username" value="'.htmlentities($username).'" />';
 		echo '<br />Device ID:<br /><input type="text" name="deviceid" value="'.htmlentities($deviceid).'" />';
 		echo '<br />Device Search:<br /><input type="text" name="devicesearch" value="'.htmlentities($devicesearch).'" placeholder="serial, asset, annotated user, location, device id" />';
+		echo '<br />Rule:<br /><input type="text" name="rule" value="'.htmlentities($ruleSearch).'" placeholder="rule number, or group" />';
 		echo '<br />Annotated Info:<br /><select name="device">';
 			echo '<option></option>';
 			foreach($deviceNames as $deviceid => $nicename){
@@ -387,5 +413,17 @@ class Filterlog extends \OSM\Tools\Route {
 			$indexes = array_column(\OSM\Tools\DB::selectRaw('SHOW INDEX FROM tbl_filter_log'), 'Key_name');
 		}
 		return in_array($name, $indexes);
+	}
+
+	//the rule that decided a history row (see Tools\FilterLog): ruleid when it was recorded,
+	//else for a trigger row the rule:<id> it carries in initiator; null when not known
+	private static function rowRule($row){
+		if (isset($row['ruleid']) && $row['ruleid'] !== null && intval($row['ruleid']) != 0){
+			return intval($row['ruleid']);
+		}
+		if (in_array($row['action'], ['TRIGGER','TRIGGER_EXEMPT']) && preg_match('/^rule:(\d+)$/', $row['initiator'], $m)){
+			return intval($m[1]);
+		}
+		return null;
 	}
 }
