@@ -52,15 +52,18 @@ class Block extends \OSM\Tools\Route {
 		echo '<tr><th>IP</th><td>'.$_SERVER['REMOTE_ADDR'].'</td></tr>';
 		echo '</table>';
 
-		//the configured link (blockPageLink), with the blocked page's details filled in
+		//the configured link (blockPageLink), with the blocked page's details filled in;
+		//with no link, blockPageLinkText alone is shown as a plain message
 		$link = trim((string)\OSM\Tools\Config::get('blockPageLink'));
-		if ($link != '' && preg_match('#^https?://#i', $link)){
+		$text = trim((string)\OSM\Tools\Config::get('blockPageLinkText'));
+		if (!preg_match('#^https?://#i', $link)){
+			if ($text != ''){echo '<p class="blocklink">'.htmlentities($text).'</p>';}
+		} else {
 			$link = strtr($link, [
 				'{url}' => rawurlencode($data['url'] ?? ''),
 				'{username}' => rawurlencode($data['username'] ?? ''),
 				'{reason}' => rawurlencode($reason != '' ? $reason : 'Blocked by filter'),
 			]);
-			$text = trim((string)\OSM\Tools\Config::get('blockPageLinkText'));
 			if ($text == ''){$text = $link;}
 			echo '<p class="blocklink"><a href="'.htmlentities($link).'" target="_blank" rel="noopener noreferrer">'.htmlentities($text).'</a></p>';
 		}

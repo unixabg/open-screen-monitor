@@ -18,7 +18,7 @@ class Config {
 			//shows none. {url}, {username} and {reason} in it are replaced with the blocked
 			//page's details (URL encoded), e.g. to prefill a Google Form
 			self::$config['blockPageLink']='';
-			self::$config['blockPageLinkText']='Think this page should not be blocked? Ask for it to be reviewed.';
+			self::$config['blockPageLinkText']='';
 
 			//a REWRITE rule shows the student a notification ("OSM: page rewritten", the rule's
 			//number and comment), at most once per this many seconds per rule; 0 = never
