@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 8;
+	const DB_SCHEMA_VERSION = 9;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -26,6 +26,18 @@ class Upgrade extends \OSM\Tools\Route {
 		//older MariaDB refuses this at once without changing anything: use
 		//contrib/osm-history-rebuild.sh instead, which widens the column while it copies.
 		8 => "ALTER TABLE tbl_filter_log MODIFY id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, ALGORITHM=COPY, LOCK=NONE;",
+		//announcements shown on the home page (Admin > Announcements) and who dismissed which.
+		//No backticks: this is shown as a shell command, where they would run as commands
+		9 => "CREATE TABLE IF NOT EXISTS tbl_announcement ("
+			."id int(11) NOT NULL AUTO_INCREMENT, enabled tinyint(1) NOT NULL DEFAULT 1, "
+			."audience varchar(15) NOT NULL DEFAULT 'all', username varchar(255) NOT NULL DEFAULT '', "
+			."message text NOT NULL DEFAULT '', startDate date DEFAULT NULL, endDate date DEFAULT NULL, "
+			."createdBy varchar(63) NOT NULL DEFAULT '', created datetime NOT NULL DEFAULT current_timestamp(), "
+			."PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci; "
+			."CREATE TABLE IF NOT EXISTS tbl_announcement_dismissed ("
+			."announcementid int(11) NOT NULL, username varchar(63) NOT NULL, "
+			."dismissed datetime NOT NULL DEFAULT current_timestamp(), "
+			."PRIMARY KEY (announcementid, username)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
 	];
 
 	public function action(){

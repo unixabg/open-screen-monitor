@@ -4,7 +4,7 @@ CREATE TABLE `tbl_config` (
   PRIMARY KEY (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO `tbl_config` (`name`, `value`) VALUES ('dbSchemaVersion', '8');
+INSERT INTO `tbl_config` (`name`, `value`) VALUES ('dbSchemaVersion', '9');
 
 CREATE TABLE `tbl_filter_entry` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -96,4 +96,22 @@ CREATE TABLE `tbl_oneroster` (
   `role` varchar(10) NOT NULL DEFAULT '',
   `name` varchar(63) NOT NULL DEFAULT '',
   `class` varchar(63) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE `tbl_announcement` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `audience` varchar(15) NOT NULL DEFAULT 'all',
+  `username` varchar(255) NOT NULL DEFAULT '',
+  `message` text NOT NULL DEFAULT '',
+  `startDate` date DEFAULT NULL,
+  `endDate` date DEFAULT NULL,
+  `createdBy` varchar(63) NOT NULL DEFAULT '',
+  `created` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE `tbl_announcement_dismissed` (
+  `announcementid` int(11) NOT NULL,
+  `username` varchar(63) NOT NULL,
+  `dismissed` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`announcementid`,`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

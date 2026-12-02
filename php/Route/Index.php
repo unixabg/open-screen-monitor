@@ -5,7 +5,15 @@ class Index extends \OSM\Tools\Route {
 	function action(){
 		$validuntil = $_SESSION['validuntil'] ?? 0;
 		if (time() < $validuntil){
-			$this->css = '
+			//Dismiss on an announcement: remember it for this user, then reload the page so a
+			//refresh does not post it again
+			if (isset($_POST['dismissAnnouncement'])){
+				\OSM\Tools\Announcements::dismiss($_POST['dismissAnnouncement'], $_SESSION['email'] ?? '');
+				header('Location: /');
+				die();
+			}
+
+			$this->css = \OSM\Tools\Announcements::CSS.'
 				.columns {display:flex;justify-content:space-around;}
 				.columns ul li {width:500px;}
 				.welcome {padding-bottom:20px;}
@@ -13,6 +21,8 @@ class Index extends \OSM\Tools\Route {
 				.historysize .warn {color:#b00;font-weight:bold;}
 			';
 			echo '<h2 class="welcome">Hello '.htmlentities($_SESSION['name'].' ('.$_SESSION['email'].')').'</h2>';
+
+			echo \OSM\Tools\Announcements::html($_SESSION['email'] ?? '', $_SESSION['admin'] ?? false);
 
 			//session expires while the page sits open, so bounce to login at that moment
 			//rather than letting the user click stale links
@@ -156,6 +166,7 @@ class Index extends \OSM\Tools\Route {
 				echo '<li class="list-group-item"><a href="/?route=Admin\Bypass">Bypass</a></li>';
 			}
 			if ($_SESSION['admin']){
+				echo '<li class="list-group-item"><a href="/?route=Admin\Announcements">Announcements</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Clearcache">Clear User Cache</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Config">Config Editor</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Buildextension">Build Extension</a></li>';

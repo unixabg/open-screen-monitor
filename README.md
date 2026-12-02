@@ -137,6 +137,20 @@ Enter email addresses, or tick students when OneRoster is enabled.
 Clearing cookies signs users out of most websites. No extension update is needed: the
 extension already supports the command.
 
+### Announcements
+
+Admins can post announcements at Admin Tools ▸ **Announcements** (`/?route=Admin\Announcements`).
+They are shown at the top of the home page, newest first, until each user dismisses them.
+
+- **Show to:** everyone who signs in to OSM, or admins only. **Usernames** narrows it further
+  with the syntax of a filter rule's Username: an exact email or `regex:pattern`.
+- **Dates** (optional): shown from the start date through the end date.
+- Messages are plain text; web addresses become links. A dismissal is remembered per user, on
+  every device. Editing an announcement can show it again to users who dismissed it.
+- Changes are logged (`announcement.add`, `.edit`, `.delete`, `.enable`, `.disable`).
+
+Needs database schema 9 (Admin ▸ Upgrade).
+
 ### Server-Side URL Filtering
 
 OSM includes a powerful server-side URL filtering system that intercepts and evaluates every
