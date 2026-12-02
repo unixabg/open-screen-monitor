@@ -75,11 +75,22 @@ class Route {
 		while(ob_get_level() > 0){ob_end_flush();}
 
 		//this tells php to keep going after the client disconnects
-		ignore_user_abort();
+		ignore_user_abort(true);
 		//the client shouldn't disconnect untless it is told to and it knows it has all the data
 		header("Connection: close");
 		header("Content-Length: ".strlen($data));
 		echo $data;
+
+		//The work after this (logging, a screenscrape trigger waiting up to
+		//screenscrapeTriggerWait seconds for screenshots) must not hold up the device.
+		//Release the PHP session: index.php starts one for every request and holds its lock
+		//until the request ends, and the extension's requests share one session cookie, so
+		//its next upload (carrying the screenshot a trigger is waiting for) would queue
+		//behind this request. Extension routes do not use $_SESSION.
+		if (session_status() == PHP_SESSION_ACTIVE){session_write_close();}
+		//and hand the response to the client now rather than when the script ends
+		flush();
+		if (function_exists('fastcgi_finish_request')){fastcgi_finish_request();}
 	}
 
 	public function render(){
