@@ -632,11 +632,13 @@ make check
 - IPv4-only hosts: if the kernel has no IPv6, the nginx site is installed
   without the `[::]:443` listen line. Force it either way with `NGINX_IPV6=no` or `NGINX_IPV6=yes`.
 - Upgrading, including installs made with older instructions: `git pull`, then
-  `make install` and `make check`. `make install` keeps the existing nginx site, certificate,
+  `make install`, `make schema` and `make check`. `make install` keeps the existing nginx site, certificate,
   database and PHP tuning, and adds what is new. A site whose HTTPS is set up another way (for
   example by certbot's nginx plugin) is detected: its certificate is used and checked, and no
-  self signed one is made. If the schema version changed, sign in as an admin and open
-  `/?route=Admin\Upgrade`. (`make upgrade` only replaces the code.)
+  self signed one is made. `make schema` applies the database schema steps the
+  code needs, the same ones `/?route=Admin\Upgrade` lists; it records each version only after its
+  step succeeds, and stops before steps that rebuild the browsing history table (slow on a large
+  table) unless `ALLOW_SLOW=yes`. (`make upgrade` only replaces the code.)
 - Schema 8 widens the browsing history ids (`tbl_filter_log.id`) from `INT` to
   `BIGINT UNSIGNED`. Ids are never reused, even after old history is archived, and a signed
   `INT` stops at 2,147,483,647; `make check` shows how much is used and warns from 75%.
