@@ -65,8 +65,11 @@ class Serverfilteredit extends \OSM\Tools\Route {
 						}
 						if (!$compiles){$errors[] = 'The URL is not a valid regular expression.';}
 					}
-					if (!preg_match('#^https?://#i', $fields['rewrite'] ?? '')){
-						$errors[] = 'Rewrite to must be an address starting with https:// or http://.';
+					//an address, or one starting with a group of the URL pattern (e.g. ${1}udm=14$2,
+					//where group 1 is the start of the address); either way a result that is not
+					//an http(s) address is ignored when the rule runs
+					if (!preg_match('#^(https?://|\$[0-9]|\$\{[0-9]+\})#i', $fields['rewrite'] ?? '')){
+						$errors[] = 'Rewrite to must start with https:// or http://, or with a group of the URL pattern such as ${1}.';
 					}
 				}
 			}
