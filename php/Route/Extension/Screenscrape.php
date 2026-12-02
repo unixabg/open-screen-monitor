@@ -93,6 +93,7 @@ class Screenscrape extends \OSM\Tools\Route {
 					'url' => $data['url'],
 					'username' => $data['email'],
 					'comment' => $comment,
+					'rule' => $ruleID,
 					'deviceID' => $data['deviceID'],
 					'screenscrape' => $word,
 				]),9))),

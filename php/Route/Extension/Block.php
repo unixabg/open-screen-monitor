@@ -46,6 +46,20 @@ class Block extends \OSM\Tools\Route {
 		//the rule's comment, never its pattern; group allow/block lists have no comment
 		$reason = trim($data['comment'] ?? '');
 		echo '<tr><th>Reason</th><td>'.htmlentities($reason != '' ? $reason : 'Blocked by filter').'</td></tr>';
+		//which rule blocked it, so staff can find it: a server filter rule's number, or the
+		//class's own lists (-1 on the class block list, 0 not on its allow list); block
+		//links made before the rule was included have none, and show no row
+		if (isset($data['rule']) && is_numeric($data['rule'])){
+			$rule = intval($data['rule']);
+			if ($rule > 0){
+				$ruleText = '#'.$rule;
+			} elseif ($rule == \OSM\Tools\FilterLog::GROUP_LIST){
+				$ruleText = 'Class block list';
+			} else {
+				$ruleText = 'Not on the class allowed list';
+			}
+			echo '<tr><th>Rule</th><td>'.htmlentities($ruleText).'</td></tr>';
+		}
 		echo '<tr><th>Username</th><td>'.htmlentities($data['username'] ?? '').'</td></tr>';
 		echo '<tr><th>Device ID</th><td>'.htmlentities($data['deviceID'] ?? '').'</td></tr>';
 		echo '<tr><th>Resource Type</th><td>'.htmlentities($data['type'] ?? '').'</td></tr>';

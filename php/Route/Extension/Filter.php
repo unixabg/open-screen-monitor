@@ -165,6 +165,7 @@ class Filter extends \OSM\Tools\Route {
 					'type' => $data['type'],
 					'username' => $data['email'],
 					'comment' => $comment,
+					'rule' => $ruleID,
 					'deviceID' => $data['deviceID'],
 					'filterID' => $data['filterID'],
 				]),9))),
