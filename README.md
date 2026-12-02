@@ -278,6 +278,17 @@ Then enable `math-tools` for the relevant classroom groups. Students in those gr
 can access Khan Academy, Desmos, and Wolfram Alpha — and nothing else if the group
 is in `defaultdeny` mode.
 
+**Blocks a class can turn on:** BLOCK, BLOCKPAGE and BLOCKNOTIFY rules with an `App Name` are
+listed in the Web Filter under **Block for this class**, in either mode. Nothing is blocked
+until a teacher ticks one for their class, and then only for that class:
+```
+Action: BLOCKPAGE | URL: regex:(?i)^https://www\.google\.[a-z.]+/search\?([^#]*&)?udm=50(&|#|$) | App Name: Google AI Mode
+```
+For a rule with an App Name, **Enabled** means *offered to teachers*: disabling it withdraws
+it from every class (their choices are kept for when it is enabled again). Leave App Name
+empty to apply a rule to everyone instead. The rule list's **Applies to** column shows
+which kind each rule is and how many classes are using each app.
+
 #### Common Rule Examples
 
 **Block a site for all users:**

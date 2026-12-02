@@ -127,6 +127,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		// ENABLED
 		echo '<tr class="section"><td colspan="2">Enabled</td></tr>';
 		echo '<tr><th>Purpose</th><td>Toggle rule on or off without deleting it.</td></tr>';
+		echo '<tr><th>With an App Name</th><td>Enabled means <i>offered to teachers</i>: the app is listed in the monitor&#039;s Web Filter and applies to the classes that turned it on. Disabled withdraws it from every class; the classes&#039; choices are kept, so enabling it again restores it for them.</td></tr>';
 
 		// PRIORITY
 		echo '<tr class="section"><td colspan="2">Priority</td></tr>';
