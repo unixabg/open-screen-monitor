@@ -40,12 +40,13 @@ class Filterlog extends \OSM\Tools\Route {
 		$urlfilter = $_POST['urlfilter'] ?? '';
 
 		$action = $_POST['action'] ?? '';
-		$actions = [''=>'','ALLOW'=>'Allowed Requests','BLOCK'=>'Filtered Requests','TRIGGER'=>'Trigger','TRIGGER_EXEMPTION'=>'Trigger Exemptions'];
+		$actions = [''=>'','ALLOW'=>'Allowed Requests','BLOCK'=>'Filtered Requests','REWRITE'=>'Rewritten Requests','TRIGGER'=>'Trigger','TRIGGER_EXEMPTION'=>'Trigger Exemptions'];
 		$actionTypes = [
 			'ALLOW' => ['ALLOW'],
 			'BLOCK' => ['BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE','KEYWORDBLOCK','REDIRECT','CANCEL'],
+			'REWRITE' => ['REWRITE'],
 			'TRIGGER' => ['TRIGGER'],
-			'TRIGGER_EXEMPTION' => ['TRIGGER_EXEMPTION'],
+			'TRIGGER_EXEMPTION' => ['TRIGGER_EXEMPT'],
 		];
 
 
