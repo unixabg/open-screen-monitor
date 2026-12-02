@@ -199,7 +199,8 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		// APP NAME
 		echo '<tr class="section"><td colspan="2">App Name</td></tr>';
 		echo '<tr><th>For TRIGGER</th><td>The email address to send the alert to when the rule fires.<br /><b>Example:</b> <code>support@example.com</code></td></tr>';
-		echo '<tr><th>For ALLOW / BLOCK (app filtering)</th><td>Restrict the rule to a specific app group defined in the filter app list. Only applies in defaultdeny filter mode.</td></tr>';
+		echo '<tr><th>For ALLOW (apps a class can allow)</th><td>Makes the rule part of an app teachers can tick under <b>Apps</b> in the monitor&#039;s Web Filter. It applies only to classes that ticked the app, and only in &quot;Allow only selected apps&quot; mode. Rules with the same App Name form one app.</td></tr>';
+		echo '<tr><th>For BLOCK / BLOCKPAGE / BLOCKNOTIFY (things a class can block)</th><td>Makes the rule part of an option teachers can tick under <b>Block for this class</b> in the monitor&#039;s Web Filter, in either mode. It applies only to classes that ticked it. Leave App Name empty to block for everyone. <b>Example:</b> <code>Google AI Mode</code></td></tr>';
 
 		// COMMENT
 		echo '<tr class="section"><td colspan="2">Comment</td></tr>';

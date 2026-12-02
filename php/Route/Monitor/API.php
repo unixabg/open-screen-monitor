@@ -251,7 +251,8 @@ class API extends \OSM\Tools\Route {
 			\OSM\Tools\DB::beginTransaction();
 
 			\OSM\Tools\DB::delete('tbl_filter_entry_group',['fields'=>['filterID'=>$groupID]]);
-			$apps = $_POST['apps'] ?? [];
+			//an app with both allowing and blocking rules is listed twice in the Web Filter
+			$apps = array_values(array_unique(array_filter((array)($_POST['apps'] ?? []), 'is_string')));
 			foreach($apps as $app){
 				\OSM\Tools\DB::insert('tbl_filter_entry_group',['filterID'=>$groupID,'appName'=>$app]);
 			}

@@ -82,10 +82,11 @@ class Filter extends \OSM\Tools\Route {
 			if ($entry['initiator'] != '' && !$this->testString($data['initiator'], $entry['initiator'])){continue;}
 
 			if ($entry['appName'] != ''){
-				//app list is only for defaultdeny
-				if ($group['filtermode'] == 'defaultallow'){continue;}
-				//app isn't enabled for group
+				//an app's rules apply only to groups that turned the app on (the monitor's Web Filter)
 				if (!in_array($data['filterID'], ($filter['apps'][$entry['appName']]??[]))){continue;}
+				//allowing apps only means something when the group allows only selected apps;
+				//blocking apps ("Block for this class") apply in either mode
+				if ($entry['action'] == 'ALLOW' && $group['filtermode'] == 'defaultallow'){continue;}
 			}
 
 			if ($this->testURL($data,$entry['url'])){
