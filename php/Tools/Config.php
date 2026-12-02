@@ -14,6 +14,12 @@ class Config {
 			//set the default time chrome will wait between phone home attempst to the upload script
 			self::$config['uploadRefreshTime']=9000;
 
+			//a link shown on the block page, e.g. a form to ask for a site to be reviewed; empty
+			//shows none. {url}, {username} and {reason} in it are replaced with the blocked
+			//page's details (URL encoded), e.g. to prefill a Google Form
+			self::$config['blockPageLink']='';
+			self::$config['blockPageLinkText']='Think this page should not be blocked? Ask for it to be reviewed.';
+
 			//a device running an older extension than the one built with Admin > Build Extension
 			//is asked to update itself, at most once per this many seconds; 0 = never ask
 			self::$config['extensionUpdateCheckInterval'] = 3600;

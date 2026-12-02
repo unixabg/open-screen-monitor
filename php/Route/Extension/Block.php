@@ -29,8 +29,12 @@ class Block extends \OSM\Tools\Route {
 			if ($returnAfterInclude) {return;}
 		}
 
+		//students see this page: no OSM Home/Logout links or version in the header
+		$this->showHeaderLinks = false;
+
 		$this->css = '
 			#content {max-width:800px;text-align:center;margin:1.5em auto;border:3px solid #a0a0a0;background-color:#f0f0f0;padding:1.5em;}
+			#content p.blocklink {margin-top:1.5em;font-size:1.1em;}
 			#content table {width:100%;}
 			#content h1 {padding-bottom:1.5em;}
 		';
@@ -47,6 +51,19 @@ class Block extends \OSM\Tools\Route {
 		echo '<tr><th>Resource Type</th><td>'.htmlentities($data['type'] ?? '').'</td></tr>';
 		echo '<tr><th>IP</th><td>'.$_SERVER['REMOTE_ADDR'].'</td></tr>';
 		echo '</table>';
+
+		//the configured link (blockPageLink), with the blocked page's details filled in
+		$link = trim((string)\OSM\Tools\Config::get('blockPageLink'));
+		if ($link != '' && preg_match('#^https?://#i', $link)){
+			$link = strtr($link, [
+				'{url}' => rawurlencode($data['url'] ?? ''),
+				'{username}' => rawurlencode($data['username'] ?? ''),
+				'{reason}' => rawurlencode($reason != '' ? $reason : 'Blocked by filter'),
+			]);
+			$text = trim((string)\OSM\Tools\Config::get('blockPageLinkText'));
+			if ($text == ''){$text = $link;}
+			echo '<p class="blocklink"><a href="'.htmlentities($link).'" target="_blank" rel="noopener noreferrer">'.htmlentities($text).'</a></p>';
+		}
 		echo '</div>';
 	}
 }

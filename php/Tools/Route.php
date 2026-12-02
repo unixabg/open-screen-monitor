@@ -7,6 +7,8 @@ class Route {
 	public $title = 'Open Screen Monitor';
 	public $leftHeader = '';
 	public $renderRaw = false;
+	//the top right box (version, schema, Home, Logout, picture); off for pages students see
+	public $showHeaderLinks = true;
 
 	public function getRoutePath(){
 		$path = get_class($this);
@@ -146,6 +148,7 @@ class Route {
 			echo '<div class="header">';
 				echo '<div class="leftHeader">'.$this->leftHeader.'</div>';
 				echo '<h1 style="text-align:center;">'.htmlentities($this->title).'</h1>';
+				if ($this->showHeaderLinks){
 				echo '<div style="display:flex; float:right; padding-top:5px; padding-right:10px;"><div>';
 					$appliedSchema = intval(\OSM\Tools\DB::select('tbl_config',['where'=>'name = :name','bindings'=>[':name'=>'dbSchemaVersion']])[0]['value'] ?? 0);
 					$requiredSchema = \OSM\Route\Admin\Upgrade::DB_SCHEMA_VERSION;
@@ -164,6 +167,10 @@ class Route {
 						}
 					}
 				echo '</div>';
+				} else {
+					//keeps the title centered
+					echo '<div></div>';
+				}
 			echo '</div>';
 			echo '<div class="content">';
 			echo $html;
