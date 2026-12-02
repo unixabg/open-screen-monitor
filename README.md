@@ -93,6 +93,7 @@ Key configuration options:
 | `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,anotherschool.org` |
 | `blockPageLink` | _(empty)_ | A link shown on the block page, e.g. a form to ask for a site to be reviewed. `{url}`, `{username}` and `{reason}` are replaced with the blocked page's details (URL encoded), so a Google Form can be prefilled. Must start with `http://` or `https://`; empty shows no link |
 | `blockPageLinkText` | `Think this page should not be blocked? Ask for it to be reviewed.` | The text of that link |
+| `rewriteNotifyInterval` | `600` | A REWRITE rule shows the student a Chrome notification, "OSM: page rewritten" with the rule's number and comment, at most once per this many seconds per rule; `0` shows none |
 | `uploadDeniedLogInterval` | `3600` | A refused check-in is logged at most once per this many seconds for the same user and device (`0` logs every attempt): `upload.denied` (refused by `allowedUserDomains`; with the reason, device, extension version and browser) and `upload.malformed` (unreadable data; with the error, size and the start and end of the data) |
 | `enableGoogleClassroom` | `false` | Enable Google Classroom integration on the index page |
 | `enableOneRoster` | `false` | Enable OneRoster roster sync and class monitoring |
@@ -335,7 +336,8 @@ URL: regex:^https://old\.example\.com/(.*) | Action: REWRITE | Rewrite to: https
 _(The URL must be a `regex:` pattern; Rewrite to is the new address, with `$1`, `$2`.. for the
 pattern's groups. The request is allowed unchanged when the result is not an http(s) address,
 is the same address, or would match the rule again. With an App Name, teachers can turn it on
-for a class. The rule list shows `URL → Rewrite to`.)_
+for a class. The rule list shows `URL → Rewrite to`. The student gets a notification naming the
+rule, with its comment, at most once per `rewriteNotifyInterval` seconds.)_
 
 **Send Google AI Mode to Google's plain Web results instead of blocking it:**
 ```

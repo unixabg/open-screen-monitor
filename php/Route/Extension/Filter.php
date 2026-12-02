@@ -130,6 +130,25 @@ class Filter extends \OSM\Tools\Route {
 			} else {
 				$toReturn['commands'][] = ['action'=>'BLOCKPAGE','data'=>$newURL];
 				$toReturn['return']['cancel'] = true;
+
+				//tell the student, at most once per rewriteNotifyInterval seconds per rule, so
+				//a page that is rewritten again and again does not stack up notifications
+				$interval = intval(\OSM\Tools\Config::get('rewriteNotifyInterval'));
+				$session = \OSM\Tools\ExtensionData::sessionKey($data['sessionID'], $data['deviceID'], $data['email']);
+				$key = 'rewritenotify/'.$session.'-'.$ruleID;
+				if ($interval > 0 && $session != '' && \OSM\Tools\TempDB::get($key) === null){
+					\OSM\Tools\TempDB::set($key, '1', $interval);
+					$message = 'Rule #'.$ruleID.' rewrote this page.';
+					$ruleComment = trim($matched['comment'] ?? '');
+					if ($ruleComment != ''){$message .= ' '.$ruleComment;}
+					$toReturn['commands'][] = ['action'=>'NOTIFY','data'=>[
+						'requireInteraction'=>false,
+						'type'=>'basic',
+						'iconUrl'=>'icon.png',
+						'title'=>'OSM: page rewritten',
+						'message'=>mb_substr($message, 0, 250),
+					]];
+				}
 			}
 		}
 

@@ -20,6 +20,10 @@ class Config {
 			self::$config['blockPageLink']='';
 			self::$config['blockPageLinkText']='Think this page should not be blocked? Ask for it to be reviewed.';
 
+			//a REWRITE rule shows the student a notification ("OSM: page rewritten", the rule's
+			//number and comment), at most once per this many seconds per rule; 0 = never
+			self::$config['rewriteNotifyInterval']=600;
+
 			//a device running an older extension than the one built with Admin > Build Extension
 			//is asked to update itself, at most once per this many seconds; 0 = never ask
 			self::$config['extensionUpdateCheckInterval'] = 3600;
