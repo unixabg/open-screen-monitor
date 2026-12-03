@@ -43,7 +43,7 @@ CREATE TABLE `tbl_filter_log` (
   `ruleid` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `filterlogdate` (`date`),
-  KEY `idx_date_time_username` (`date`,`time`,`username`),
+  KEY `idx_date_type_user_time` (`date`,`type`,`username`,`time`),
   KEY `idx_deviceid_date` (`deviceid`,`date`,`username`,`time`),
   KEY `idx_date_username` (`date`,`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

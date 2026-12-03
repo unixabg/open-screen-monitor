@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 12;
+	const DB_SCHEMA_VERSION = 13;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -60,6 +60,17 @@ class Upgrade extends \OSM\Tools\Route {
 			."ALTER TABLE tbl_filter_entry_group ADD KEY IF NOT EXISTS idx_filterid (filterID); "
 			."ALTER TABLE tbl_oneroster ADD KEY IF NOT EXISTS idx_class_role (class, role), ADD KEY IF NOT EXISTS idx_email_role (email, role); "
 			."ALTER TABLE tbl_log ADD KEY IF NOT EXISTS idx_username (username), ADD KEY IF NOT EXISTS idx_type (type);",
+		//screen-time reports: (date, type, username, time) holds everything the Usage Report
+		//and User Usage Report read, so they no longer look up each row; it replaces
+		//idx_date_time_username, which covered only the Usage Report. Also puts back
+		//idx_deviceid_date where it was dropped. Built online, the site keeps running; on a
+		//large table it takes a while, so make schema asks for ALLOW_SLOW=yes. Each part is
+		//skipped where already done, so after building the indexes by hand this only records
+		//the version
+		13 => "ALTER TABLE tbl_filter_log DROP INDEX IF EXISTS idx_date_time_username, "
+			."ADD INDEX IF NOT EXISTS idx_date_type_user_time (date, type, username, time), "
+			."ADD INDEX IF NOT EXISTS idx_deviceid_date (deviceid, date, username, time), "
+			."ALGORITHM=INPLACE, LOCK=NONE;",
 	];
 
 	public function action(){

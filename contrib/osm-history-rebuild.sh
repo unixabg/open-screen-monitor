@@ -49,7 +49,7 @@ readonly OLD="tbl_filter_log_old"
 # ruleid (schema 10) is added below when the tables have it
 FIELDS="id,ip,username,deviceid,action,type,url,date,time,initiator"
 # the secondary indexes of the current schema (sample_config/setup.sql)
-readonly INDEXES="ADD INDEX filterlogdate (date), ADD INDEX idx_date_time_username (date, time, username), ADD INDEX idx_deviceid_date (deviceid, date, username, time), ADD INDEX idx_date_username (date, username)"
+readonly INDEXES="ADD INDEX filterlogdate (date), ADD INDEX idx_date_type_user_time (date, type, username, time), ADD INDEX idx_deviceid_date (deviceid, date, username, time), ADD INDEX idx_date_username (date, username)"
 readonly INDEX_COUNT=4
 
 fail(){ echo "osm-history-rebuild: ERROR: $*" >&2; exit 1; }
