@@ -64,31 +64,39 @@ class Index extends \OSM\Tools\Route {
 				echo '<div>';
 				echo '<h3>Here are the classes you have access to:</h3>';
 
-				$classes = [];
-				$namesByEmail = [];
-				$rows = \OSM\Tools\DB::selectRaw('SELECT * FROM tbl_oneroster');
-				foreach($rows as $row){
-					$namesByEmail[ $row['email'] ] = $row['name'];
-					$classes[ $row['class'] ][ $row['role'] ][] = $row['email'];
+				//students per class, counted in the database. Staff with the oneroster
+				//permission see every class; a teacher only the classes they teach
+				if ($_SESSION['oneroster'] ?? false){
+					$counts = \OSM\Tools\DB::selectRaw('SELECT class, COUNT(*) AS students FROM tbl_oneroster WHERE role = "student" GROUP BY class');
+					$teacherRows = \OSM\Tools\DB::selectRaw('SELECT class, email, name FROM tbl_oneroster WHERE role = "teacher"');
+				} else {
+					$teacherRows = \OSM\Tools\DB::selectRaw('SELECT class, email, name FROM tbl_oneroster WHERE role = "teacher" AND email = :email',[':email'=>$_SESSION['email']]);
+					$counts = [];
+					$myClasses = array_values(array_unique(array_column($teacherRows,'class')));
+					if (!empty($myClasses)){
+						$bindings = [];
+						foreach($myClasses as $i => $className){$bindings[':class'.$i] = $className;}
+						$counts = \OSM\Tools\DB::selectRaw('SELECT class, COUNT(*) AS students FROM tbl_oneroster WHERE role = "student" AND class IN ('.implode(',',array_keys($bindings)).') GROUP BY class', $bindings);
+					}
+				}
+				$studentCounts = array_column($counts, 'students', 'class');
+				$teachersByClass = [];
+				foreach($teacherRows as $row){
+					$teachersByClass[ $row['class'] ][ $row['email'] ] = $row['name'];
 				}
 
 				$teachers = [];
-				foreach(array_keys($classes) as $className){
-					$studentCount = count($classes[$className]['student'] ?? []);
+				foreach($studentCounts as $className => $studentCount){
+					$studentCount = intval($studentCount);
 					if ($studentCount == 0){continue;}
 
-					$classTeachers = $classes[$className]['teacher'] ?? [];
-					if ($_SESSION['oneroster'] ?? false){
-						foreach($classTeachers as $email){
-							$teachers[ $namesByEmail[$email] ][$className] = $studentCount;
-						}
-					} elseif (in_array($_SESSION['email'], $classTeachers)){
-						$teachers[ $namesByEmail[ $_SESSION['email'] ] ][$className] = $studentCount;
-					} else {
-						continue;
+					$classTeachers = $teachersByClass[$className] ?? [];
+					foreach($classTeachers as $email => $name){
+						$teachers[$name][$className] = $studentCount;
 					}
 
-					if (count($classTeachers) == 0){
+					//only staff with the oneroster permission see classes nobody teaches
+					if (count($classTeachers) == 0 && ($_SESSION['oneroster'] ?? false)){
 						$teachers[ '_MISSING_TEACHER_' ][$className] = $studentCount;
 					}
 				}

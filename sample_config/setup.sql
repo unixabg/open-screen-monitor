@@ -24,7 +24,8 @@ CREATE TABLE `tbl_filter_entry` (
 
 CREATE TABLE `tbl_filter_entry_group` (
   `appName` varchar(31) NOT NULL DEFAULT '',
-  `filterID` varchar(255) NOT NULL DEFAULT ''
+  `filterID` varchar(255) NOT NULL DEFAULT '',
+  KEY `idx_filterid` (`filterID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
@@ -54,7 +55,8 @@ CREATE TABLE `tbl_group_config` (
   `groupid` varchar(255) NOT NULL DEFAULT '',
   `name` varchar(127) NOT NULL DEFAULT '',
   `value` text NOT NULL DEFAULT '',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_group_name` (`groupid`,`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
@@ -76,7 +78,8 @@ CREATE TABLE `tbl_lab_permission` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `username` varchar(63) NOT NULL DEFAULT '',
   `groupid` varchar(255) NOT NULL DEFAULT '',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
@@ -88,7 +91,9 @@ CREATE TABLE `tbl_log` (
   `type` varchar(63) NOT NULL DEFAULT '',
   `targetid` varchar(255) NOT NULL DEFAULT '',
   `data` text NOT NULL DEFAULT '',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_username` (`username`),
+  KEY `idx_type` (`type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
@@ -97,7 +102,9 @@ CREATE TABLE `tbl_oneroster` (
   `email` varchar(63) NOT NULL DEFAULT '',
   `role` varchar(10) NOT NULL DEFAULT '',
   `name` varchar(63) NOT NULL DEFAULT '',
-  `class` varchar(63) NOT NULL DEFAULT ''
+  `class` varchar(63) NOT NULL DEFAULT '',
+  KEY `idx_class_role` (`class`,`role`),
+  KEY `idx_email_role` (`email`,`role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 CREATE TABLE `tbl_announcement` (
   `id` int(11) NOT NULL AUTO_INCREMENT,

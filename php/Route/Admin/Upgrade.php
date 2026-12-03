@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 11;
+	const DB_SCHEMA_VERSION = 12;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -44,6 +44,22 @@ class Upgrade extends \OSM\Tools\Route {
 		10 => "ALTER TABLE tbl_filter_log ADD COLUMN IF NOT EXISTS ruleid int(11) DEFAULT NULL, ALGORITHM=INSTANT;",
 		//REWRITE rules: the address a matching request is sent to ($1.. from the rule's regex)
 		11 => "ALTER TABLE tbl_filter_entry ADD COLUMN IF NOT EXISTS rewrite varchar(2083) NOT NULL DEFAULT '';",
+		//keys for the small tables (all quick: these tables hold settings, not history).
+		//tbl_group_config is read on every filtered request. It is read ignoring case, so
+		//its duplicates (also ignoring case) are removed first, keeping the newest row,
+		//which is the one OSM has been using, and a unique key stops new ones.
+		//Lab permissions and class apps get plain indexes: their names are compared
+		//exactly in PHP, so a unique key, which ignores case, could merge two names
+		//that OSM treats as different. Only exact duplicate permissions are removed.
+		12 => "DELETE g1 FROM tbl_group_config g1 JOIN tbl_group_config g2 "
+			."ON g1.groupid = g2.groupid AND g1.name = g2.name AND g1.id < g2.id; "
+			."ALTER TABLE tbl_group_config ADD UNIQUE KEY IF NOT EXISTS uq_group_name (groupid, name); "
+			."DELETE p1 FROM tbl_lab_permission p1 JOIN tbl_lab_permission p2 "
+			."ON BINARY p1.username = BINARY p2.username AND BINARY p1.groupid = BINARY p2.groupid AND p1.id > p2.id; "
+			."ALTER TABLE tbl_lab_permission ADD KEY IF NOT EXISTS idx_username (username); "
+			."ALTER TABLE tbl_filter_entry_group ADD KEY IF NOT EXISTS idx_filterid (filterID); "
+			."ALTER TABLE tbl_oneroster ADD KEY IF NOT EXISTS idx_class_role (class, role), ADD KEY IF NOT EXISTS idx_email_role (email, role); "
+			."ALTER TABLE tbl_log ADD KEY IF NOT EXISTS idx_username (username), ADD KEY IF NOT EXISTS idx_type (type);",
 	];
 
 	public function action(){
