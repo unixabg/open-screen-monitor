@@ -218,7 +218,7 @@ rm -rf /root/osm-restore
 Restore the key **before** building the extension on a new server; a build without it
 creates a new key and a new extension ID. Then sign in as an admin, open Build Extension
 (`/?route=Admin\Buildextension`) and choose **(Re)Build CRX**. The `appid` in
-`https://osm.yourdomain.com/?extfile=xml` should match the extension ID the backup printed
+`https://osm.example.com/?extfile=xml` should match the extension ID the backup printed
 and the one in the Admin console.
 
 The restore replaces those seven tables with the backup's contents; the log tables are
@@ -424,11 +424,43 @@ SQL files that add ready-made rules to Admin > Server Filter Lists. Load one as 
 then open any rule in Server Filter Lists and Save so the filter reloads its rules:
 
 ```
+mysql osm < contrib/filter-rules/sample-rules.sql
 mysql osm < contrib/filter-rules/google-search-controls.sql
 ```
 
-Each file is safe to run again: a rule is only added when no rule with its App Name
-exists, so rules already added, or edited since, are left alone.
+Each file is safe to run again: a rule is only added when it is not already there, so
+rules already added, or edited since, are left alone. Both need database schema 11 or
+later (`make schema`).
+
+### sample-rules.sql — one example of each kind of rule
+
+Fourteen rules showing what a rule can do. They are added **disabled**, so loading the
+file changes nothing: look them over in Server Filter Lists, then enable or copy the ones
+you want and change the addresses to your own. Addresses use `example.com` for staff,
+`students.example.com` for students, and `example.net` / `example.org` for other sites.
+
+| # | Action | Shows |
+|---|---|---|
+| 1 | ALLOW | Always allow the school's own sites (`simple:` domain and subdomains), at priority 100 |
+| 2 | ALLOW | Staff only (Username `regex:`), at a priority above the YouTube block rules |
+| 3 | BLOCKPAGE | A staff-only site, blocked for student accounts |
+| 4 | BLOCKPAGE | Several sites in one `regex:` rule |
+| 5 | BLOCKNOTIFY | Part of a site, by the start of its address (YouTube Shorts) |
+| 6 | BLOCK | Resource Type `sub_frame` and Initiator: YouTube embedded in one site's pages |
+| 7 | REWRITE | An old address sent to its new home, keeping the path |
+| 8 | ALLOW app | Two rules forming one app for "Allow only selected apps" classes |
+| 9 | BLOCKPAGE app | An option under "Block for this class" |
+| 10 | TRIGGER | Email the tech office when a web proxy site is opened |
+| 11 | TRIGGER | Page text (SCREENSCRAPE): email the counselor about worrying words |
+| 12 | TRIGGER_EXEMPT | No counselor alerts from the health class site |
+| 13 | BLOCKPAGE | Page text: block pages showing gambling words three or more times |
+
+The comments at the top of the file explain the URL, Username and Comment formats.
+
+**Status:** loaded twice into a test database (fourteen rules, all disabled, nothing
+blocked), then enabled and checked against the filter and the page text check: each
+rule matched what it describes and nothing else, the alerts sent one email each, and
+the exemption stopped the counselor alert on the health site.
 
 ### google-search-controls.sql — Google Search features per class
 

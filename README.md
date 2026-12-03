@@ -18,8 +18,8 @@
 - Configure the chrome-extension for your deployment (FIXME)
 - Install the server side PHP (see Example Setup below, `make install`)
 - Make the data directory **Attention - DO NOT make this folder a public access folder from the web!**
- - The defaults will attempt to add osm to your domain name. So something like osm.yourdomain.com .
-   - https://osm.yourdomain.com/ is the default location for the osm php files
+ - The defaults will attempt to add osm to your domain name. So something like osm.example.com .
+   - https://osm.example.com/ is the default location for the osm php files
    - ../osm-data is the default data location relative to the default osm php files
 - Configure OAuth access to your Organizational Unit of your domain
  - Go to  https://console.developers.google.com/
@@ -42,12 +42,12 @@ the policy URL **must** point to the update manifest XML, not directly to the CR
 
 **Correct:**
 ```
-inheliheabkbamkaddmmebjmphdmlmbe;https://osm.yourdomain.com/?extfile=xml
+inheliheabkbamkaddmmebjmphdmlmbe;https://osm.example.com/?extfile=xml
 ```
 
 **Incorrect:**
 ```
-inheliheabkbamkaddmmebjmphdmlmbe;https://osm.yourdomain.com/?extfile=crx
+inheliheabkbamkaddmmebjmphdmlmbe;https://osm.example.com/?extfile=crx
 ```
 
 Chrome uses the XML manifest to check the current version and locate the CRX download URL.
@@ -57,7 +57,7 @@ since they reinstall fresh on every login, masking the issue.
 
 ### Other notes (ymmv)
 - If using mode user on pristine install, you will need to create a permissions.tsv in the osm-data folder.
-  - Create an entry for your admin user something like: username@yourdomain.com<TAB>admin
+  - Create an entry for your admin user something like: username@example.com<TAB>admin
   - Remember to make set the permissions correct on the file.
 - Self Signed Certificate
  - **Note: Officially Signed Certificates are recommended for safety and security**
@@ -90,7 +90,7 @@ Key configuration options:
 
 | Key | Default | Description |
 |---|---|---|
-| `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,anotherschool.org` |
+| `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,example.org` |
 | `blockPageLink` | _(empty)_ | A link shown on the block page, e.g. a form to ask for a site to be reviewed. `{url}`, `{username}` and `{reason}` are replaced with the blocked page's details (URL encoded), so a Google Form can be prefilled. Must start with `http://` or `https://`; empty shows no link |
 | `blockPageLinkText` | `Think this page should not be blocked? Ask for it to be reviewed.` | The text of that link |
 | `rewriteNotifyInterval` | `600` | A REWRITE rule shows the student a Chrome notification, "OSM: page rewritten" with the rule's number and comment, at most once per this many seconds per rule; `0` shows none |
@@ -590,7 +590,7 @@ cd open-screen-monitor
 #mkdir -p /var/www/cert && cp fullchain.pem /var/www/cert/server.cer && cp privkey.pem /var/www/cert/server.key
 
 #install packages, code (/var/www/osm), cert, nginx site, /var/www/osm-data and database
-make install OSM_HOST=osm.yourdomain.com
+make install OSM_HOST=osm.example.com
 
 #add client secret from google, then fix its permissions
 cp /path/to/client_secret.json /var/www/osm-data/
@@ -602,13 +602,13 @@ make check
 
 - HTTPS only: if `/var/www/cert/server.cer` and `server.key` do not exist, `make cert`
   creates a self signed certificate for `OSM_HOST` (default `hostname -f`) with
-  `subjectAltName=DNS:osm.yourdomain.com,DNS:osm`. Chromebooks must trust it, see
+  `subjectAltName=DNS:osm.example.com,DNS:osm`. Chromebooks must trust it, see
   Self Signed Certificate above. To switch to a real certificate later, replace the two
   files and run `service nginx reload`. Use https:// for the OAuth JavaScript origins
   and redirect URIs.
-- Let's Encrypt: `make letsencrypt OSM_HOST=osm.yourdomain.com` (optionally `LE_EMAIL=you@yourdomain.com`)
+- Let's Encrypt: `make letsencrypt OSM_HOST=osm.example.com` (optionally `LE_EMAIL=you@example.com`)
   replaces the self signed certificate with a Let's Encrypt one.
-  - Needs `osm.yourdomain.com` to resolve publicly to your router, and the router to
+  - Needs `osm.example.com` to resolve publicly to your router, and the router to
     forward TCP 80 (and 443 for clients outside) to this server.
   - Port 80 is only open while Let's Encrypt validates: nginx enables a listener that
     serves just `/.well-known/acme-challenge/` and closes it again, both for this first

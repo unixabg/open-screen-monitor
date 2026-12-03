@@ -151,7 +151,7 @@ letsencrypt:
 	@host="$(OSM_HOST)"
 	case "$$host" in
 		*.*) ;;
-		*) echo "ERROR: OSM_HOST must be the public DNS name: make letsencrypt OSM_HOST=osm.yourdomain.com" >&2; exit 1;;
+		*) echo "ERROR: OSM_HOST must be the public DNS name: make letsencrypt OSM_HOST=osm.example.com" >&2; exit 1;;
 	esac
 	if [ ! -e "$(NGINX_SITE)" ]; then
 		echo "ERROR: $(NGINX_SITE) not found; run 'make install' first." >&2

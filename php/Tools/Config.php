@@ -94,7 +94,7 @@ class Config {
 			self::$config['oneRosterUserIgnore'] = [];
 			self::$config['apiSecrets'] = [];
 			self::$config['allTeachersGetBypass'] = true;
-			//comma separated list of allowed email domains e.g. example.com,anotherschool.org
+			//comma separated list of allowed email domains e.g. example.com,example.org
 			self::$config['allowedUserDomains'] = '';
 			//email address to receive security alert notifications
 			self::$config['securityAlertEmail'] = '';
