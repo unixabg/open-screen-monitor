@@ -418,6 +418,46 @@ production-size table.
 
 ---
 
+## Example filter rules (`filter-rules/`)
+
+SQL files that add ready-made rules to Admin > Server Filter Lists. Load one as root,
+then open any rule in Server Filter Lists and Save so the filter reloads its rules:
+
+```
+mysql osm < contrib/filter-rules/google-search-controls.sql
+```
+
+Each file is safe to run again: a rule is only added when no rule with its App Name
+exists, so rules already added, or edited since, are left alone.
+
+### google-search-controls.sql — Google Search features per class
+
+Seven rules a teacher can tick for a class under "Block for this class" in the monitor's
+Web Filter. Nothing changes for a class until a teacher ticks one.
+
+| App Name | What it does |
+|---|---|
+| Google AI Mode | REWRITE: sends the search to its plain Web results (`udm=14`) and notifies the student |
+| Google Lens | Block page for `lens.google.com` and the Lens results (`udm=44`, `48`) |
+| Google Images | Block page for the Images tab (`udm=2`, `tbm=isch`) |
+| Google Videos | Block page for the Videos tab (`udm=7`, `vids`, `tbm=vid`) |
+| Google Short Videos | Block page for the Short Videos tab (`udm=39`, `short_vids`) |
+| Google Forums | Block page for the Forums tab (`udm=18`, `forums`) |
+| Google Shopping | Block page for the Shopping tab (`udm=28`, `tbm=shop`) |
+
+- Needs database schema 11 or later for the REWRITE rule: run `make schema` first.
+- Ordinary searches and the plain Web results are not affected. AI Overviews cannot be
+  removed this way: they are part of the ordinary results page.
+- To apply a feature to every student instead, empty its App Name in the rule editor.
+- Google changes these addresses from time to time. If a feature gets past its rule,
+  open it, copy the address, and check its `udm=` or `tbm=` value against the rule.
+
+**Status:** loaded twice into a test database (seven rules, no duplicates) and checked
+against the filter: each feature's address is rewritten or blocked only for a class
+that ticked it, and plain searches and `udm=14` are allowed.
+
+---
+
 ## Adding your own
 
 These scripts are deliberately simple — a few shell variables and a SQL query.
