@@ -179,8 +179,12 @@ class Filterlog extends \OSM\Tools\Route {
 				$matchingDevices = \OSM\Tools\DB::select('tbl_lab_device',['where'=>'annotateduser LIKE :ds1 OR annotatedlocation LIKE :ds2 OR annotatedassetid LIKE :ds3 OR serialnumber LIKE :ds4 OR deviceid LIKE :ds5','bindings'=>[':ds1'=>'%'.$devicesearch.'%',':ds2'=>'%'.$devicesearch.'%',':ds3'=>'%'.$devicesearch.'%',':ds4'=>'%'.$devicesearch.'%',':ds5'=>'%'.$devicesearch.'%']]);
 				$matchingIDs = array_column($matchingDevices,'deviceid');
 				if (!empty($matchingIDs)){
-					$inList = implode(',',array_map(fn($id)=>"'".addslashes($id)."'",$matchingIDs));
-					$where[] = 'deviceid IN ('.$inList.')';
+					$inList = [];
+					foreach(array_values($matchingIDs) as $i => $id){
+						$inList[] = ':dsid'.$i;
+						$bindings[':dsid'.$i] = $id;
+					}
+					$where[] = 'deviceid IN ('.implode(',', $inList).')';
 				} else {
 					$where[] = '1=0';
 				}

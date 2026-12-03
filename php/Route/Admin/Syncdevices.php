@@ -43,13 +43,22 @@ class Syncdevices extends \OSM\Tools\Route {
 				//get the next page
 				$data = file_get_contents($url.'&pageToken='.urlencode($data['nextPageToken']), false, $context);
 			}
-			foreach ($devices as $device) {
-				\OSM\Tools\DB::replace('tbl_lab_device',$device);
+			//one transaction for the whole fleet: one commit, not one per device, and no
+			//moment where some devices are updated and the old ones not yet removed
+			\OSM\Tools\DB::beginTransaction();
+			try {
+				foreach ($devices as $device) {
+					\OSM\Tools\DB::upsert('tbl_lab_device',$device);
+				}
+				\OSM\Tools\DB::delete('tbl_lab_device',[
+					'where'=>'lastSynced <> :lastSynced',
+					'bindings'=>[':lastSynced'=>$syncedTimestamp],
+				]);
+				\OSM\Tools\DB::commit();
+			} catch (\Throwable $e) {
+				\OSM\Tools\DB::rollBack();
+				throw $e;
 			}
-			\OSM\Tools\DB::delete('tbl_lab_device',[
-				'where'=>'lastSynced <> :lastSynced',
-				'bindings'=>[':lastSynced'=>$syncedTimestamp],
-			]);
 			echo '<h1>Successfully synced devices</h1>';
 
 			//allow custom hooking here

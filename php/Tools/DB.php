@@ -72,6 +72,22 @@ class DB {
 		return self::executeQuery($sql,$bindings);
 	}
 
+	//inserts the row, or updates the given fields when a row with the same primary or
+	//unique key exists; unlike replace(), the existing row is updated in place, not
+	//deleted and inserted again
+	public static function upsert($table, $fields){
+		$set = [];
+		$update = [];
+		$bindings = [];
+		foreach(array_keys($fields) as $i => $key){
+			$set[] = '`'.$key.'` = :binding'.$i;
+			$update[] = '`'.$key.'` = VALUES(`'.$key.'`)';
+			$bindings[':binding'.$i] = $fields[$key];
+		}
+		$sql = "INSERT INTO `$table` SET ".implode(', ',$set).' ON DUPLICATE KEY UPDATE '.implode(', ',$update);
+		return self::executeQuery($sql,$bindings);
+	}
+
 	//replaces by pk
 	public static function replace($table, $fields){
 		return self::insert($table,$fields,true);
