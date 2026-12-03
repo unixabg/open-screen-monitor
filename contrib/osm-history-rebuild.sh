@@ -15,6 +15,7 @@
 #   ./osm-history-rebuild.sh copy       # 1. copy rows into tbl_filter_log_new, build its indexes
 #   ./osm-history-rebuild.sh swap       # 2. copy the last rows, swap the tables, compare them
 #   ./osm-history-rebuild.sh abandon    # drop tbl_filter_log_new and start over
+#   KEEP_DAYS=7 ./osm-history-rebuild.sh copy   # a fresh table holding only the last 7 days
 #
 # copy  only reads the live table. It runs for hours on a large table, in small batches,
 #       and can be stopped and run again: it continues after the last row it copied.
@@ -23,6 +24,12 @@
 #       directory is too small (owned by mysql, outside the MariaDB data directory, with
 #       room for the indexes; needs MariaDB's root to be reachable with plain "mysql"),
 #       SKIP_TO=id to step over an id range that cannot be read.
+#       KEEP_DAYS=N starts a fresh table with only today and the N days before it, its
+#       indexes created first and filled as the rows are copied, with no big index build
+#       (the job most likely to go wrong on a machine with unreliable memory). After the
+#       swap, the older days stay only in tbl_filter_log_old: archive them from there with
+#         TABLE=tbl_filter_log_old BEFORE=<first kept day> ./osm-archive.sh
+#       then drop it. New history keeps growing in the live table as usual.
 # swap  takes seconds plus the comparison. The live table becomes tbl_filter_log_old and
 #       is kept; drop it yourself once you are satisfied (that returns its disk space):
 #         mysql osm -e "DROP TABLE tbl_filter_log_old"
@@ -38,6 +45,7 @@ BATCH="${BATCH:-200000}"
 PAUSE="${PAUSE:-0.1}"
 TMP_DIR="${TMP_DIR:-}"
 SKIP_TO="${SKIP_TO:-}"
+KEEP_DAYS="${KEEP_DAYS:-}"
 # ids the swapped-in table skips, so rows written to the old table in the moment of the
 # swap can never get the same id as rows written to the new one
 ID_GAP=1000000
@@ -60,6 +68,7 @@ isnum(){ case "$1" in ''|*[!0-9]*) return 1;; esac; }
 isnum "$BATCH" && [ "$BATCH" -ge 1 ] || fail "BATCH must be a number of ids"
 case "$PAUSE" in ''|*[!0-9.]*) fail "PAUSE must be a number of seconds";; esac
 [ -z "$SKIP_TO" ] || isnum "$SKIP_TO" || fail "SKIP_TO must be an id"
+[ -z "$KEEP_DAYS" ] || { isnum "$KEEP_DAYS" && [ "$KEEP_DAYS" -ge 1 ]; } || fail "KEEP_DAYS must be a number of days, 1 or more"
 
 dbval(){ php -r '$c=json_decode(file_get_contents($argv[1]),true); echo $c[$argv[2]] ?? "";' "$DATA_DIR/db.json" "$1"; }
 DB_HOST=$(dbval hostname)
@@ -91,11 +100,17 @@ secondary_indexes(){ sql "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_sch
 human(){ numfmt --to=iec-i --suffix=B "$1" 2>/dev/null || echo "$1 bytes"; }
 size_of(){ human "$(sql "SELECT IFNULL(SUM(DATA_LENGTH+INDEX_LENGTH+DATA_FREE),0) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1'")"; }
 
+# a copy started with KEEP_DAYS notes its first kept day and the id it started after in the
+# new table's comment, so swap and status know it was a partial copy: "keep YYYY-MM-DD after ID"
+keep_note(){ sql "SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1'" | sed -n 's/^keep \([0-9-]*\) after \([0-9]*\)$/\1 \2/p'; }
+
 id_type(){ sql "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$1' AND COLUMN_NAME = 'id'"; }
 status(){
 	echo "$LIVE (live): highest id $(max_id "$LIVE") (id is $(id_type "$LIVE")), $(secondary_indexes "$LIVE") of $INDEX_COUNT indexes, $(size_of "$LIVE") on disk"
 	if exists "$NEW"; then
 		echo "$NEW (copy in progress): copied up to id $(max_id "$NEW"), $(secondary_indexes "$NEW") of $INDEX_COUNT indexes, $(size_of "$NEW") on disk"
+		read -r KEEP_FROM _ <<< "$(keep_note "$NEW")" || true
+		[ -z "${KEEP_FROM:-}" ] || echo "  a fresh table: history from $KEEP_FROM on"
 	else
 		echo "$NEW: not started"
 	fi
@@ -150,9 +165,11 @@ abandon)
 
 copy)
 	exists "$OLD" && fail "$OLD exists from an earlier swap. Drop it first (mysql $DB_NAME -e \"DROP TABLE $OLD\") so the disk has room"
+	if exists "$NEW" && [ -n "$KEEP_DAYS" ] && [ -z "$(keep_note "$NEW")" ]; then
+		fail "$NEW is a full copy already in progress; finish it, or '$0 abandon' it before starting a KEEP_DAYS copy"
+	fi
 	if ! exists "$NEW"; then
-		# same columns as the live table; no secondary indexes yet, so the copy only
-		# appends and the indexes are built in one sorted pass afterwards
+		# same columns as the live table
 		sql "CREATE TABLE $NEW LIKE $LIVE"
 		# history ids are never reused, so make sure they cannot run out: a signed INT stops at
 		# 2147483647 (schema 8). Instant while the table is empty.
@@ -160,13 +177,32 @@ copy)
 		for INDEX_NAME in $(sql "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '$NEW' AND INDEX_NAME <> 'PRIMARY'"); do
 			sql "ALTER TABLE $NEW DROP INDEX \`$INDEX_NAME\`"
 		done
-		echo "Created $NEW"
+		if [ -n "$KEEP_DAYS" ]; then
+			# a fresh table: start at the first row of the first kept day, and create every
+			# index now, while the table is empty (instant), so the rows fill them as they
+			# are copied and no big index build is needed
+			KEEP_FROM=$(date -d "-$KEEP_DAYS days" +%F)
+			FROM=$(sql "SELECT IFNULL(MIN(id),0) - 1 FROM $LIVE WHERE date >= '$KEEP_FROM'")
+			[ "$FROM" -ge 0 ] || fail "$LIVE has no history from $KEEP_FROM on"
+			sql "ALTER TABLE $NEW $INDEXES, COMMENT = 'keep $KEEP_FROM after $FROM'"
+			echo "Created $NEW with its indexes, for the history from $KEEP_FROM on (ids after $FROM)"
+		else
+			# no secondary indexes yet, so the copy only appends and the indexes are built in
+			# one sorted pass afterwards
+			echo "Created $NEW"
+		fi
 	fi
 
 	FROM=$(max_id "$NEW")
 	if [ "$FROM" = 0 ]; then
-		# nothing copied yet: start just below the lowest id still in the live table
-		FROM=$(sql "SELECT IFNULL(MIN(id),1) - 1 FROM $LIVE")
+		read -r KEEP_FROM KEEP_AFTER <<< "$(keep_note "$NEW")" || true
+		if [ -n "${KEEP_AFTER:-}" ]; then
+			# a fresh table: start after the id noted when it was created
+			FROM="$KEEP_AFTER"
+		else
+			# nothing copied yet: start just below the lowest id still in the live table
+			FROM=$(sql "SELECT IFNULL(MIN(id),1) - 1 FROM $LIVE")
+		fi
 	fi
 	if [ -n "$SKIP_TO" ] && [ "$SKIP_TO" -gt "$FROM" ]; then
 		echo "Stepping over ids $FROM to $SKIP_TO as asked (SKIP_TO); those rows are not copied"
@@ -214,6 +250,9 @@ swap)
 	exists "$OLD" && fail "$OLD already exists; drop it or rename it first"
 	[ "$(secondary_indexes "$NEW")" -eq "$INDEX_COUNT" ] || fail "$NEW does not have its indexes yet; run '$0 copy' to finish it"
 
+	read -r KEEP_FROM KEEP_AFTER <<< "$(keep_note "$NEW")" || true
+	KEEP_AFTER="${KEEP_AFTER:-0}"
+
 	# bring the copy up to date, so only a moment's rows are left for after the swap
 	copy_range "$(max_id "$NEW")" "$(max_id "$LIVE")" "$NEW" "$LIVE"
 	LAST=$(max_id "$NEW")
@@ -234,8 +273,9 @@ swap)
 	echo "Copied the last $COPIED rows"
 
 	echo "Comparing the two tables (reads both in full; this can take a while)"
-	IN_OLD=$(sql "SELECT COUNT(*) FROM $OLD FORCE INDEX (PRIMARY)")
-	IN_NEW=$(sql "SELECT COUNT(*) FROM $LIVE FORCE INDEX (PRIMARY) WHERE id <= $OLD_MAX")
+	# a fresh table holds only the rows after KEEP_AFTER: compare those
+	IN_OLD=$(sql "SELECT COUNT(*) FROM $OLD FORCE INDEX (PRIMARY) WHERE id > $KEEP_AFTER")
+	IN_NEW=$(sql "SELECT COUNT(*) FROM $LIVE FORCE INDEX (PRIMARY) WHERE id > $KEEP_AFTER AND id <= $OLD_MAX")
 	echo "  rows in $OLD: $IN_OLD"
 	echo "  the same rows in $LIVE: $IN_NEW"
 	if [ "$IN_OLD" = "$IN_NEW" ]; then
@@ -262,8 +302,18 @@ swap)
 	status
 	echo
 	echo "New history rows start at id $(( FIRST_NEW_ID + ID_GAP - 1 )) or above."
-	echo "When you are satisfied, free the old table's disk space with:"
-	echo "  mysql $DB_NAME -e \"DROP TABLE $OLD\""
+	if [ -n "${KEEP_FROM:-}" ]; then
+		# the note has done its job; the live table carries no comment
+		sql "SET SESSION lock_wait_timeout = 10; ALTER TABLE $LIVE COMMENT = ''" \
+			|| echo "osm-history-rebuild: warning: could not clear the note in $LIVE's comment (harmless)" >&2
+		echo "$LIVE holds the history from $KEEP_FROM on. The older days are only in $OLD:"
+		echo "archive them from there, then drop it:"
+		echo "  TABLE=$OLD BEFORE=$KEEP_FROM ./osm-archive.sh"
+		echo "  mysql $DB_NAME -e \"DROP TABLE $OLD\""
+	else
+		echo "When you are satisfied, free the old table's disk space with:"
+		echo "  mysql $DB_NAME -e \"DROP TABLE $OLD\""
+	fi
 	;;
 
 *)

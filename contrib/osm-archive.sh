@@ -7,6 +7,9 @@
 #   KEEP_DAYS=60 DRY_RUN=1 ./osm-archive.sh       # list the days that would be archived
 #   KEEP_DAYS=60 MAX_DAYS=10 ./osm-archive.sh     # stop after 10 days (spread a first run out)
 #   ARCHIVE_DIR=/mnt/nas/osm-history KEEP_DAYS=60 ./osm-archive.sh
+#   TABLE=tbl_filter_log_old BEFORE=2026-11-26 ./osm-archive.sh
+#                                                 # the old table after a KEEP_DAYS rebuild:
+#                                                 # every day before that date
 #
 # Each day older than KEEP_DAYS becomes one file,
 #   $ARCHIVE_DIR/YYYY/osm_history_YYYY-MM-DD.tsv.gz
@@ -32,7 +35,8 @@ MAX_DAYS="${MAX_DAYS:-0}"
 BATCH="${BATCH:-50000}"
 PAUSE="${PAUSE:-0.2}"
 DRY_RUN="${DRY_RUN:-}"
-TABLE="tbl_filter_log"
+BEFORE="${BEFORE:-}"
+TABLE="${TABLE:-tbl_filter_log}"
 # not named COLUMNS: bash keeps the terminal width in that variable and overwrites it
 readonly FIELDS="id,ip,username,deviceid,action,type,url,date,time,initiator"
 readonly HEADER="${FIELDS//,/$'\t'}"
@@ -45,6 +49,14 @@ isnum(){ case "$1" in ''|*[!0-9]*) return 1;; esac; }
 isnum "$MAX_DAYS" || fail "MAX_DAYS must be a number of days (0 = no limit)"
 isnum "$BATCH" && [ "$BATCH" -ge 1 ] || fail "BATCH must be a number of rows"
 case "$PAUSE" in ''|*[!0-9.]*) fail "PAUSE must be a number of seconds";; esac
+# the live history, or the one osm-history-rebuild.sh leaves behind after a swap
+case "$TABLE" in tbl_filter_log|tbl_filter_log_old) ;; *) fail "TABLE must be tbl_filter_log or tbl_filter_log_old";; esac
+if [ -n "$BEFORE" ]; then
+	[ -z "$KEEP_DAYS" ] || fail "give KEEP_DAYS or BEFORE, not both"
+	[[ "$BEFORE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$(date -d "$BEFORE" +%F 2>/dev/null)" = "$BEFORE" ] \
+		|| fail "BEFORE must be a date, YYYY-MM-DD"
+	[[ "$BEFORE" < "$(date +%F)" ]] || [ "$BEFORE" = "$(date +%F)" ] || fail "BEFORE cannot be in the future"
+fi
 
 # read the connection from db.json (php is installed with OSM and parses JSON properly)
 dbval(){ php -r '$c=json_decode(file_get_contents($argv[1]),true); echo $c[$argv[2]] ?? "";' "$DATA_DIR/db.json" "$1"; }
@@ -78,17 +90,21 @@ report(){
 	echo "Oldest day in the database: ${oldest:-none}"
 }
 
-if [ -z "$KEEP_DAYS" ]; then
+if [ -z "$KEEP_DAYS" ] && [ -z "$BEFORE" ]; then
 	report
 	echo
 	echo "Nothing was changed. To archive every day older than N days:  KEEP_DAYS=N $0"
 	echo "To list those days first:  KEEP_DAYS=N DRY_RUN=1 $0"
 	exit 0
 fi
-isnum "$KEEP_DAYS" && [ "$KEEP_DAYS" -ge 1 ] || fail "KEEP_DAYS must be a number of days, 1 or more"
-
-# days before CUTOFF are archived; today and the KEEP_DAYS days before it stay
-CUTOFF=$(date -d "-$KEEP_DAYS days" +%F)
+if [ -n "$BEFORE" ]; then
+	# a fixed date: every day before it
+	CUTOFF="$BEFORE"
+else
+	isnum "$KEEP_DAYS" && [ "$KEEP_DAYS" -ge 1 ] || fail "KEEP_DAYS must be a number of days, 1 or more"
+	# days before CUTOFF are archived; today and the KEEP_DAYS days before it stay
+	CUTOFF=$(date -d "-$KEEP_DAYS days" +%F)
+fi
 
 next_day(){ sql "SELECT IFNULL(MIN(date),'') FROM $TABLE WHERE date > '$1' AND date < '$CUTOFF'"; }
 # rows, lowest id and highest id of a day in the database, tab separated
@@ -119,7 +135,7 @@ if [ -n "$DRY_RUN" ]; then
 		N=$((N+1))
 		if [ "$MAX_DAYS" -gt 0 ] && [ "$N" -ge "$MAX_DAYS" ]; then echo "  (stopping at MAX_DAYS=$MAX_DAYS)"; break; fi
 	done
-	[ "$N" -gt 0 ] || echo "  nothing: no history older than $KEEP_DAYS days"
+	[ "$N" -gt 0 ] || echo "  nothing: no history before $CUTOFF"
 	exit 0
 fi
 
@@ -192,10 +208,10 @@ done
 
 if [ "$DAYS_DONE" -gt 0 ]; then
 	# shows in the admin Log Viewer as type history.archive
-	sql "INSERT INTO tbl_log SET timestamp = NOW(), ip = '', username = 'osm-archive', type = 'history.archive', targetid = 'before $CUTOFF', data = '{\"days\":$DAYS_DONE,\"rows\":$ROWS_DONE}'" \
+	sql "INSERT INTO tbl_log SET timestamp = NOW(), ip = '', username = 'osm-archive', type = 'history.archive', targetid = 'before $CUTOFF', data = '{\"days\":$DAYS_DONE,\"rows\":$ROWS_DONE,\"table\":\"$TABLE\"}'" \
 		|| echo "osm-archive: warning: could not write the history.archive entry to tbl_log" >&2
 	echo "Archived $DAYS_DONE days, $ROWS_DONE rows, to $ARCHIVE_DIR"
 else
-	echo "Nothing to archive: no history older than $KEEP_DAYS days (before $CUTOFF)"
+	echo "Nothing to archive: no history in $TABLE before $CUTOFF"
 fi
 report
