@@ -168,34 +168,42 @@ class Index extends \OSM\Tools\Route {
 			}
 			echo '<div>';
 			echo '<h3>Admin Tools</h3>';
-			echo '<ul class="list-group">';
-			echo '<li class="list-group-item"><a href="/?route=Admin\Devicelastuser">Find Last User for Device</a></li>';
-			if ($_SESSION['bypass']){
-				echo '<li class="list-group-item"><a href="/?route=Admin\Bypass">Bypass</a></li>';
+			//the tools this user may open, listed alphabetically: label => address
+			$admin = $_SESSION['admin'] ?? false;
+			$tools = ['Find Last User for Device' => '/?route=Admin\Devicelastuser'];
+			if ($_SESSION['bypass'] ?? false){
+				$tools['Bypass'] = '/?route=Admin\Bypass';
 			}
-			if ($_SESSION['admin']){
-				echo '<li class="list-group-item"><a href="/?route=Admin\Announcements">Announcements</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Investigations">Investigations</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Clearcache">Clear User Cache</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Config">Config Editor</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Buildextension">Build Extension</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Extensionversions">Extension Versions</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Permissions">Permissions</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Serverfilter">Server Filter Lists</a></li>';
-				if (\OSM\Tools\Config::get('enableLab')) {
-					echo '<li class="list-group-item"><a href="/?route=Admin\Syncdevices" >Sync Devices</a></li>';
+			if ($admin){
+				$tools += [
+					'Announcements' => '/?route=Admin\Announcements',
+					'Build Extension' => '/?route=Admin\Buildextension',
+					'Clear User Cache' => '/?route=Admin\Clearcache',
+					'Config Editor' => '/?route=Admin\Config',
+					'Extension Versions' => '/?route=Admin\Extensionversions',
+					'Investigations' => '/?route=Admin\Investigations',
+					'Permissions' => '/?route=Admin\Permissions',
+					'Server Filter Lists' => '/?route=Admin\Serverfilter',
+					'Show All' => '/?route=Admin\Showall',
+					'Usage Report' => '/?route=Admin\Usagereport',
+					'User Usage Report' => '/?route=Admin\Userusagereport',
+					'View Browsing History' => '/?route=Monitor\Filterlog',
+					'View Log' => '/?route=Admin\Logviewer',
+				];
+				if (\OSM\Tools\Config::get('enableLab')){
+					$tools['Sync Devices'] = '/?route=Admin\Syncdevices';
 				}
-				if (\OSM\Tools\Config::get('enableOneRoster')) {
-					echo '<li class="list-group-item"><a href="/?route=Admin\Synconeroster" >Sync One Roster</a></li>';
+				if (\OSM\Tools\Config::get('enableOneRoster')){
+					$tools['Sync One Roster'] = '/?route=Admin\Synconeroster';
 				}
-				echo '<li class="list-group-item"><a href="/?route=Admin\Usagereport" >Usage Report</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Userusagereport" >User Usage Report</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Admin\Logviewer">View Log</a></li>';
-				echo '<li class="list-group-item"><a href="/?route=Monitor\Filterlog">View Browsing History</a></li>';
 				if (\OSM\Tools\Config::get('showNonEnterpriseDevices')){
-					echo '<li class="list-group-item"><a href="/?non-enterprise-device">Non Enterprise Devices</a></li>';
+					$tools['Non Enterprise Devices'] = '/?non-enterprise-device';
 				}
-				echo '<li class="list-group-item"><a href="/?route=Admin\Showall">Show All</a></li>';
+			}
+			ksort($tools, SORT_STRING | SORT_FLAG_CASE);
+			echo '<ul class="list-group">';
+			foreach($tools as $label => $address){
+				echo '<li class="list-group-item"><a href="'.htmlentities($address).'">'.htmlentities($label).'</a></li>';
 			}
 			echo '</ul>';
 			echo '</div>';
