@@ -175,6 +175,7 @@ class Index extends \OSM\Tools\Route {
 			}
 			if ($_SESSION['admin']){
 				echo '<li class="list-group-item"><a href="/?route=Admin\Announcements">Announcements</a></li>';
+				echo '<li class="list-group-item"><a href="/?route=Admin\Investigations">Investigations</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Clearcache">Clear User Cache</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Config">Config Editor</a></li>';
 				echo '<li class="list-group-item"><a href="/?route=Admin\Buildextension">Build Extension</a></li>';

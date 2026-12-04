@@ -121,13 +121,11 @@ Key configuration options:
 | `filterViaServer` | `false` | Enable server-side URL filtering |
 | `filterLogQueryTimeout` | `120` | Browsing history searches are stopped after this many seconds, with a message to narrow the search, instead of running on in the database after the page has given up |
 | `historyBackgroundRequests` | `"all"` | How allowed background requests (`xmlhttprequest`), usually most of the browsing history, are recorded: `"all"` (every request, full URL), `"hosts"` (each host once per page load, host only, e.g. `https://docs.google.com/`) or `"none"`. Blocks, rewrites and triggers are always recorded, as are pages, frames and page-text checks. See [Browsing history volume](#browsing-history-volume) |
-| `historyDebug` | `[]` | Record every background request in full for a user, a site or both, until a set time, whatever `historyBackgroundRequests` says. A list of `{"user": …, "site": …, "until": "YYYY-MM-DD HH:MM"}`; `site` takes a rule's URL patterns. Entries past their `until` are ignored |
 | `filterLogWarnDays` | `90` | Admins see the size of the browsing history on the home page, with a reminder when it goes back more than this many days; `0` turns the reminder off. Old history is moved out of the database with `contrib/osm-archive.sh` (see `contrib/README.md`) |
 | `screenscrapeTriggerWait` | `60` | Seconds a screenscrape TRIGGER email waits for screenshots taken after the trigger before it is sent. The email carries up to three: the last one before the trigger, the first one after it, and one `screenscrapeTriggerSecondDelay` seconds later. Whatever has arrived by then is sent; `0` sends at once with the last screenshot only |
 | `screenscrapeTriggerSecondDelay` | `15` | Seconds after the first post-trigger screenshot to take the second one |
-| `screenscrapeWatchUsers` | `[]` | Users whose page text in blank-type tabs is kept, e.g. `["student@example.com"]`. A cloaked tab shows `about:blank` while a site (often a game or proxy) is loaded in a frame inside it; screenscrape reads every frame, so this shows what the tab really contains. Each new page is logged once an hour as `screenscrape.watch` in the admin log. Requires screenscrape for the user's group. List only students under investigation and remove them afterwards. |
-| `screenscrapeWatchWords` | `100` | How many words of the page text `screenscrapeWatchUsers` keeps |
-| `screenscrapeWatchURLs` | `["about:","data:","blob:"]` | Tab addresses (prefixes) treated as blank-type for `screenscrapeWatchUsers`; ordinary websites are never kept |
+| `screenscrapeWatchWords` | `100` | How many words of a hidden page a watch [investigation](#investigations) keeps |
+| `screenscrapeWatchURLs` | `["about:","data:","blob:"]` | Tab addresses (prefixes) a watch [investigation](#investigations) treats as hidden pages; ordinary websites are never kept |
 | `sessionTimeout` | `28800` | Web session timeout in seconds (default 8 hours) |
 | `bypassTimeout` | `28800` | Bypass group timeout in seconds (default 8 hours) |
 | `userGroupTimeout` | `28800` | User group session timeout in seconds (default 8 hours) |
@@ -145,9 +143,6 @@ Editor each value is JSON, so strings keep their quotes:
 | `historyBackgroundRequests` | `"all"` | Every background request, full URL (the default) |
 | | `"hosts"` | Each background host once per page load, host only: shows which services a page used, without the volume or the typed text request URLs often carry |
 | | `"none"` | No allowed background requests |
-| `historyDebug` | `[{"user": "student@example.com", "until": "2026-12-05 15:00"}]` | One student's background requests in full until then, e.g. while a site misbehaves for them |
-| | `[{"site": "regex:(?i)\\.instructure\\.com", "until": "2026-12-05 23:59"}]` | One site's background requests in full, for everyone, until then |
-| | `[{"user": "student@example.com", "site": "simple:youtube.com", "until": "2026-12-05 15:00"}]` | Both must match |
 
 Blocks, rewrites and triggers are always recorded, of every type, as are pages, frames and
 page-text checks (rows with no type, shown as `page text`: the time and URL of the tab on
@@ -155,6 +150,32 @@ screen, never its text). The User Usage Report counts pages opened and page-text
 switching background requests to `"hosts"` or `"none"` does not change screen time, and the
 Usage Report (students active per 5 minutes) becomes more accurate, since pages keep making
 background requests while a student is idle.
+
+To record every background request of one student or one site for a while, for example while
+a site misbehaves for someone, start a history [investigation](#investigations).
+
+#### Investigations
+
+**Admin > Investigations** starts a temporary, closer look at one student or one site. Each
+runs until its end (an hour, the rest of the day, a day, a week, or a set time, at most 90
+days) and then stops by itself. It can be ended early or given a new end.
+
+| Kind | What it does | Where to look |
+|---|---|---|
+| Record every background request | Every background request of the user and/or site goes into the browsing history with its full address, whatever `historyBackgroundRequests` says. The site takes a rule's URL patterns (`simple:instructure.com`, `regex:…`) | The History page |
+| Keep the words of hidden pages | For one student, the first `screenscrapeWatchWords` words of pages without a real address (`screenscrapeWatchURLs`: `about:blank` and the like, where a game or proxy is often hidden) | Admin > Log Viewer, type `screenscrape.watch` (admins only). Needs page-text checks (screenscrape) on for the student |
+
+Investigations are kept in `tbl_investigation` (schema 14) with who started each, why (a
+note), when it ends, and who ended it early. Ended ones stay as a record; remove old ones by
+hand, for example:
+
+```sql
+DELETE FROM tbl_investigation WHERE ends < NOW() - INTERVAL 12 MONTH;
+```
+
+Starting, ending and extending are recorded in the activity log as `investigation.start`,
+`.end` and `.extend`. Schema 14 moves any `historyDebug` and `screenscrapeWatchUsers` settings
+from earlier versions into investigations; the watched users, which had no end, get 7 days.
 
 > **Note:** `debug` defaults to `true` which is useful during initial setup to verify the extension is communicating correctly. Check `osm-data/clients/debug-in/` to inspect incoming data. **Disable debug mode before going to production** as it writes full request data including screenshots to disk.
 

@@ -274,14 +274,15 @@ class Screenscrape extends \OSM\Tools\Route {
 		}
 	}
 
-	//For the users in screenscrapeWatchUsers, keep the first screenscrapeWatchWords words of
-	//the text in a tab whose address is blank-type (screenscrapeWatchURLs, e.g. about:blank),
-	//as a screenscrape.watch entry in the admin log. A cloaked tab shows about:blank while a
-	//site is loaded in a frame inside it; the text includes every frame, so this shows what
-	//is really there. Only for listed users and only for those addresses, nothing else is kept.
+	//For students under a watch investigation (Admin > Investigations), keep the first
+	//screenscrapeWatchWords words of the text in a tab whose address is blank-type
+	//(screenscrapeWatchURLs, e.g. about:blank), as a screenscrape.watch entry in the admin log.
+	//A cloaked tab shows about:blank while a site is loaded in a frame inside it; the text
+	//includes every frame, so this shows what is really there. Only for those students and
+	//only for those addresses; nothing else is kept.
 	private function watch($data, $rawText){
-		$users = array_map('strtolower', array_map('trim', (array)\OSM\Tools\Config::get('screenscrapeWatchUsers')));
-		if (empty($users) || !in_array(strtolower($data['email']), $users)){return;}
+		//a running watch investigation for this student (Admin > Investigations)
+		if (!\OSM\Tools\Investigation::isWatched($data['email'])){return;}
 
 		$blank = false;
 		foreach ((array)\OSM\Tools\Config::get('screenscrapeWatchURLs') as $prefix){

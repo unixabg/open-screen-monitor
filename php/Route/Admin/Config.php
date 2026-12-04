@@ -35,7 +35,6 @@ class Config extends \OSM\Tools\Route {
 		'filterviaserverDefaultTriggerTypes' => 'Request types a TRIGGER rule with no Resource Type applies to.',
 		'filterviaserverShowBlockPage' => 'Not used by this version of OSM.',
 		'historyBackgroundRequests' => 'Allowed background requests in history: "all", "hosts" (each host once per page load) or "none". Blocks are always recorded.',
-		'historyDebug' => 'Record every background request for a user and/or site until a time, e.g. [{"user":"student@example.com","until":"2026-12-05 15:00"}].',
 		'lockTimeout' => 'Seconds a teacher\'s lock on a device lasts if not released.',
 		'oneRosterUserIgnore' => 'Users the OneRoster sync skips, e.g. ["teacher@example.com"].',
 		'rewriteNotifyInterval' => 'A REWRITE rule notifies the student at most once per this many seconds per rule; 0 = never.',
@@ -43,9 +42,8 @@ class Config extends \OSM\Tools\Route {
 		'screenscrapeTime' => 'Milliseconds between page-text checks (20000 = 20 seconds).',
 		'screenscrapeTriggerSecondDelay' => 'Seconds after the first screenshot following a trigger to take a second one.',
 		'screenscrapeTriggerWait' => 'Seconds a page-text trigger email waits for screenshots taken after it; 0 = send at once.',
-		'screenscrapeWatchURLs' => 'Address prefixes treated as hidden pages for screenscrapeWatchUsers; ordinary websites are never kept.',
-		'screenscrapeWatchUsers' => 'Students whose hidden pages\' first words go to the admin log, e.g. ["student@example.com"]. Remove when done.',
-		'screenscrapeWatchWords' => 'How many words screenscrapeWatchUsers keeps per page.',
+		'screenscrapeWatchURLs' => 'Address prefixes treated as hidden pages by watch investigations (Admin > Investigations); ordinary websites are never kept.',
+		'screenscrapeWatchWords' => 'How many words of a hidden page a watch investigation keeps.',
 		'securityAlertEmail' => 'Address for security alert emails.',
 		'securityAlertFrequency' => 'Email a security alert on the first mismatch, then every this many.',
 		'sessionTimeout' => 'Seconds a staff sign-in lasts (28800 = 8 hours).',
@@ -60,7 +58,6 @@ class Config extends \OSM\Tools\Route {
 	//settings with more than a table row in the README
 	const README_SECTION = [
 		'historyBackgroundRequests' => 'browsing-history-volume',
-		'historyDebug' => 'browsing-history-volume',
 	];
 
 	public function action(){
@@ -252,28 +249,6 @@ class Config extends \OSM\Tools\Route {
 					return 'must be "all", "hosts" or "none".';
 				}
 				break;
-			case 'historyDebug':
-				foreach(array_values($value) as $i=>$entry){
-					$n = 'entry '.($i + 1);
-					if (!is_array($entry) || array_is_list($entry)){
-						return $n.' must be { } with "user" and/or "site", and "until".';
-					}
-					$unknown = array_diff(array_keys($entry), ['user','site','until']);
-					if (!empty($unknown)){
-						return $n.' has unknown "'.implode('", "', $unknown).'"; use "user", "site" and "until".';
-					}
-					if (trim((string)($entry['user'] ?? '')) === '' && trim((string)($entry['site'] ?? '')) === ''){
-						return $n.' needs a "user", a "site", or both.';
-					}
-					if (!isset($entry['until']) || !is_string($entry['until']) || strtotime($entry['until']) === false){
-						return $n.' needs "until" as a date and time, e.g. "2026-12-05 15:00".';
-					}
-					$site = (string)($entry['site'] ?? '');
-					if (substr($site,0,6) == 'regex:' && @preg_match('/'.str_replace('/','\/',substr($site,6)).'/', '') === false){
-						return $n.'\'s "site" regex does not compile.';
-					}
-				}
-				break;
 			case 'filterMessage':
 				if (!is_string($value['title'] ?? null) || !is_string($value['message']['newtab'] ?? null) || !is_string($value['message']['opentab'] ?? null)){
 					return 'must keep its shape: {"title": "...", "message": {"newtab": "...", "opentab": "..."}}.';
@@ -302,7 +277,6 @@ class Config extends \OSM\Tools\Route {
 			case 'filterviaserverDefaultTriggerTypes':
 			case 'oneRosterUserIgnore':
 			case 'screenscrapeWatchURLs':
-			case 'screenscrapeWatchUsers':
 				if (!array_is_list($value) || count(array_filter($value, 'is_string')) != count($value)){
 					return 'must be a list of text, e.g. ["one","two"].';
 				}

@@ -16,7 +16,7 @@ class FilterLog {
 
 	//what of a filtered request goes in the browsing history: the URL to record, or null to
 	//record nothing. Only allowed background requests are ever shortened or left out;
-	//$debug = a historyDebug entry matches this request (Extension\Filter decides that)
+	//$debug = a history investigation matches this request (Extension\Filter decides that)
 	public static function historyURL(array $data, string $action, bool $debug){
 		$url = substr((string)($data['url'] ?? ''),0,2047);
 		if ($action != 'ALLOW' || !in_array($data['type'] ?? '', self::BACKGROUND_TYPES) || $debug){

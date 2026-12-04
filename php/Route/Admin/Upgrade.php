@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 13;
+	const DB_SCHEMA_VERSION = 14;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -71,6 +71,26 @@ class Upgrade extends \OSM\Tools\Route {
 			."ADD INDEX IF NOT EXISTS idx_date_type_user_time (date, type, username, time), "
 			."ADD INDEX IF NOT EXISTS idx_deviceid_date (deviceid, date, username, time), "
 			."ALGORITHM=INPLACE, LOCK=NONE;",
+		//investigations (Admin > Investigations, Tools\Investigation): for a time, every
+		//background request of a user and/or site in the history, or the words of a student's
+		//hidden pages in the activity log. The historyDebug and screenscrapeWatchUsers settings
+		//move here; watched users, which had no end, get 7 days
+		14 => "CREATE TABLE IF NOT EXISTS tbl_investigation ("
+			."id int(11) NOT NULL AUTO_INCREMENT, kind varchar(15) NOT NULL DEFAULT '', "
+			."username varchar(255) NOT NULL DEFAULT '', site varchar(2083) NOT NULL DEFAULT '', "
+			."starts datetime NOT NULL DEFAULT current_timestamp(), ends datetime NOT NULL, "
+			."note varchar(255) NOT NULL DEFAULT '', createdBy varchar(63) NOT NULL DEFAULT '', "
+			."endedBy varchar(63) NOT NULL DEFAULT '', created datetime NOT NULL DEFAULT current_timestamp(), "
+			."PRIMARY KEY (id), KEY idx_ends (ends)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci; "
+			."INSERT INTO tbl_investigation (kind, username, starts, ends, note, createdBy) "
+			."SELECT 'watch', TRIM(j.u), NOW(), NOW() + INTERVAL 7 DAY, 'moved from the screenscrapeWatchUsers setting', 'schema 14' "
+			."FROM tbl_config c, JSON_TABLE(c.value, '\$[*]' COLUMNS (u varchar(255) PATH '\$')) j "
+			."WHERE c.name = 'screenscrapeWatchUsers' AND TRIM(IFNULL(j.u, '')) <> ''; "
+			."INSERT INTO tbl_investigation (kind, username, site, starts, ends, note, createdBy) "
+			."SELECT 'history', TRIM(IFNULL(j.u, '')), TRIM(IFNULL(j.s, '')), NOW(), IFNULL(CAST(j.e AS DATETIME), NOW()), 'moved from the historyDebug setting', 'schema 14' "
+			."FROM tbl_config c, JSON_TABLE(c.value, '\$[*]' COLUMNS (u varchar(255) PATH '\$.user', s varchar(2083) PATH '\$.site', e varchar(40) PATH '\$.until')) j "
+			."WHERE c.name = 'historyDebug' AND (TRIM(IFNULL(j.u, '')) <> '' OR TRIM(IFNULL(j.s, '')) <> ''); "
+			."DELETE FROM tbl_config WHERE name IN ('screenscrapeWatchUsers', 'historyDebug');",
 	];
 
 	public function action(){

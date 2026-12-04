@@ -4,7 +4,7 @@ CREATE TABLE `tbl_config` (
   PRIMARY KEY (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO `tbl_config` (`name`, `value`) VALUES ('dbSchemaVersion', '11');
+INSERT INTO `tbl_config` (`name`, `value`) VALUES ('dbSchemaVersion', '14');
 
 CREATE TABLE `tbl_filter_entry` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -118,6 +118,21 @@ CREATE TABLE `tbl_announcement` (
   `created` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE `tbl_investigation` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `kind` varchar(15) NOT NULL DEFAULT '',
+  `username` varchar(255) NOT NULL DEFAULT '',
+  `site` varchar(2083) NOT NULL DEFAULT '',
+  `starts` datetime NOT NULL DEFAULT current_timestamp(),
+  `ends` datetime NOT NULL,
+  `note` varchar(255) NOT NULL DEFAULT '',
+  `createdBy` varchar(63) NOT NULL DEFAULT '',
+  `endedBy` varchar(63) NOT NULL DEFAULT '',
+  `created` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_ends` (`ends`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 CREATE TABLE `tbl_announcement_dismissed` (
   `announcementid` int(11) NOT NULL,
   `username` varchar(63) NOT NULL,

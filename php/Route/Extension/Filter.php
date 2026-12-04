@@ -188,7 +188,7 @@ class Filter extends \OSM\Tools\Route {
 
 		//log it; allowed background requests as historyBackgroundRequests says
 		\OSM\Tools\FilterLog::notePageLoad($data);
-		$historyURL = \OSM\Tools\FilterLog::historyURL($data, $action, $this->historyDebug($data));
+		$historyURL = \OSM\Tools\FilterLog::historyURL($data, $action, $this->underInvestigation($data));
 		if ($historyURL !== null){
 			\OSM\Tools\FilterLog::insert([
 				'date' => date('Y-m-d',$now),
@@ -290,16 +290,11 @@ class Filter extends \OSM\Tools\Route {
 		return $new;
 	}
 
-	//a historyDebug entry that is still running and matches this request's user and site
-	private function historyDebug($data){
-		$entries = \OSM\Tools\Config::get('historyDebug');
-		if (!is_array($entries) || empty($entries)){return false;}
-		foreach($entries as $entry){
-			if (!is_array($entry)){continue;}
-			$until = strtotime((string)($entry['until'] ?? ''));
-			if (!$until || time() > $until){continue;}
-			$user = trim((string)($entry['user'] ?? ''));
-			$site = trim((string)($entry['site'] ?? ''));
+	//a running history investigation (Admin > Investigations) for this request's user and site
+	private function underInvestigation($data){
+		foreach(\OSM\Tools\Investigation::running('history') as $entry){
+			$user = $entry['username'];
+			$site = $entry['site'];
 			if ($user === '' && $site === ''){continue;}
 			if ($user !== '' && strcasecmp($user, (string)($data['email'] ?? '')) != 0){continue;}
 			if ($site !== '' && !$this->testURL($data, $site)){continue;}

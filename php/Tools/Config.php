@@ -49,12 +49,8 @@ class Config {
 			//every page, frame and page-text check, is recorded whatever this says
 			self::$config['historyBackgroundRequests'] = 'all';
 
-			//while debugging, record every background request for a user, a site or both, in
-			//full, until a set time, whatever historyBackgroundRequests says. A list of
-			//{"user": "student@example.com", "site": "regex:(?i)instructure\\.com",
-			// "until": "2026-12-05 15:00"}; site uses the same patterns as a rule's URL.
-			//Entries past their "until" are ignored
-			self::$config['historyDebug'] = [];
+			//to record every background request of a user or site for a while (debugging a
+			//site), start a history investigation at Admin > Investigations
 
 			//set the default time chrome will scan the active tab for flagged words
 			self::$config['screenscrapeTime']=20000;
@@ -106,7 +102,6 @@ class Config {
 			//later), then sends with what it has; 0 = send at once with the last screenshot only
 			self::$config['screenscrapeTriggerWait'] = 60;
 			self::$config['screenscrapeTriggerSecondDelay'] = 15;
-			self::$config['screenscrapeWatchUsers'] = [];
 			self::$config['screenscrapeWatchWords'] = 100;
 			self::$config['screenscrapeWatchURLs'] = ['about:','data:','blob:'];
 			self::$config['cacheCleanupOnStartup'] = false;
