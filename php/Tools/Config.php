@@ -3,6 +3,14 @@ namespace OSM\Tools;
 
 class Config {
 	private static $config;
+	//the defaults above, before the values saved in tbl_config are laid over them
+	private static $defaults;
+
+	public static function getDefaults(){
+		self::get();
+		return self::$defaults;
+	}
+
 	public static function get($name = null){
 		if (is_null(self::$config)){
 			//Don't modify these values in this script. Use config.json in $dataDir instead.
@@ -122,6 +130,8 @@ class Config {
 			self::$config['enableSecurityAlerts'] = false;
 			//send security alert email every N mismatch detections
 			self::$config['securityAlertFrequency'] = 10;
+
+			self::$defaults = self::$config;
 
 			//overlay settings from database
 			$query = DB::select('tbl_config');

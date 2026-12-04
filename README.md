@@ -86,6 +86,14 @@ FIXME
 Configuration is managed through the Config Editor at `/?route=Admin\Config`. Values are stored
 in `tbl_config` and override the defaults defined in `php/Tools/Config.php`.
 
+Each setting shows a line of help, its default, and a link to this table. Values are JSON
+(text in double quotes, numbers and `true`/`false` bare, lists in `[ ]`). A save is checked
+first: invalid JSON, the wrong kind of value, a negative number or an unknown choice lists
+the problem and saves nothing. Only changed settings are saved, so the rest keep following
+the defaults when a later version of OSM changes them. A changed setting can be put back to
+its default, and one button clears every saved value that is the same as its default.
+Each save is recorded in the activity log as `config.change`, by setting name only.
+
 Key configuration options:
 
 | Key | Default | Description |
