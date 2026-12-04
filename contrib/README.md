@@ -121,11 +121,19 @@ about what data was transmitted. Server-side tracking is undetectable by this me
 ### osm-backup.sh — configuration backup
 
 Backs up everything an administrator sets up in OSM: filter entries and groups, group
-settings, labs and lab permissions, OneRoster data and `tbl_config` (including
-`dbSchemaVersion`), together with `client_secret.json`, `permissions.tsv` and the
-extension signing key `extension/key.pem` from `osm-data`. The two log tables,
-`tbl_filter_log` and `tbl_log`, are left out because of their size. `db.json` is left
-out because `make install` creates a new one.
+settings, labs and lab permissions, devices, OneRoster data, announcements (and who has
+dismissed them) and `tbl_config` (including `dbSchemaVersion`), together with
+`client_secret.json`, `permissions.tsv` and the extension signing key
+`extension/key.pem` from `osm-data`. Tables a server does not have yet (announcements
+before schema 9) are skipped.
+
+Left out on purpose:
+
+| Left out | Why |
+|---|---|
+| `tbl_filter_log`, `tbl_log` (browsing history, activity log) | Their size; archive the history with `osm-archive.sh` |
+| `tbl_investigation` | Temporary, about particular students, and not needed to rebuild a server |
+| `db.json` | `make install` creates a new one, with a new password |
 
 The signing key matters: Chrome derives the extension ID from it, and the ID is what the
 Google Admin console force-installs. Without the old key a rebuilt server generates a new
