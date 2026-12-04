@@ -160,22 +160,39 @@ a site misbehaves for someone, start a history [investigation](#investigations).
 runs until its end (an hour, the rest of the day, a day, a week, or a set time, at most 90
 days) and then stops by itself. It can be ended early or given a new end.
 
-| Kind | What it does | Where to look |
+| Kind | What it does | Its results |
 |---|---|---|
-| Record every background request | Every background request of the user and/or site goes into the browsing history with its full address, whatever `historyBackgroundRequests` says. The site takes a rule's URL patterns (`simple:instructure.com`, `regex:…`) | The History page |
-| Keep the words of hidden pages | For one student, the first `screenscrapeWatchWords` words of pages without a real address (`screenscrapeWatchURLs`: `about:blank` and the like, where a game or proxy is often hidden) | Admin > Log Viewer, type `screenscrape.watch` (admins only). Needs page-text checks (screenscrape) on for the student |
+| Record every background request | Every background request of the user and/or site goes into the browsing history with its full address, whatever `historyBackgroundRequests` says. The site takes a rule's URL patterns (`simple:instructure.com`, `regex:…`) | **View results** opens the History page searched for the user and site, from the start date (up to 14 days), with Show Advanced on. A `regex:` site cannot be passed to that search, so only the user is searched; with no user, search the History page by hand |
+| Keep the words of hidden pages | For one student, the first `screenscrapeWatchWords` words of pages without a real address (`screenscrapeWatchURLs`: `about:blank` and the like, where a game or proxy is often hidden). Needs page-text checks (screenscrape) on for the student | **View results** lists that student's entries from the investigation's start to its end: time, address, device and words. They are also in Admin > View Log, type `screenscrape.watch`, Target ID the student's email (admins only) |
 
-Investigations are kept in `tbl_investigation` (schema 14) with who started each, why (a
-note), when it ends, and who ended it early. Ended ones stay as a record; remove old ones by
-hand, for example:
+Where everything is kept:
+
+| What | Where | Where you see it |
+|---|---|---|
+| The investigations themselves (who, what, start, end, note, who started and ended it) | `tbl_investigation` (schema 14) | Admin > Investigations |
+| Who started, ended or extended one (`investigation.start`, `.end`, `.extend`; Target ID is the investigation's number) | `tbl_log` | Admin > View Log |
+| Results of a hidden-pages watch (`screenscrape.watch`) | `tbl_log` | View results, or Admin > View Log |
+| Results of a background-request investigation | `tbl_filter_log` | View results, or the History page |
+
+In View Log, type `investigation.%` in the Type box to see every start, end and extend; the
+search matches exactly what is typed, so `%` is needed.
+
+Ended investigations stay as a record; remove old ones by hand, for example:
 
 ```sql
 DELETE FROM tbl_investigation WHERE ends < NOW() - INTERVAL 12 MONTH;
 ```
 
-Starting, ending and extending are recorded in the activity log as `investigation.start`,
-`.end` and `.extend`. Schema 14 moves any `historyDebug` and `screenscrapeWatchUsers` settings
-from earlier versions into investigations; the watched users, which had no end, get 7 days.
+The results are kept, and removed, with the rest of their table: the browsing history by the
+archive, the activity log by hand. To remove every hidden-pages entry, for example ones kept
+before investigations existed:
+
+```sql
+DELETE FROM tbl_log WHERE type = 'screenscrape.watch';
+```
+
+Schema 14 moves any `historyDebug` and `screenscrapeWatchUsers` settings from earlier versions
+into investigations; the watched users, which had no end, get 7 days.
 
 > **Note:** `debug` defaults to `true` which is useful during initial setup to verify the extension is communicating correctly. Check `osm-data/clients/debug-in/` to inspect incoming data. **Disable debug mode before going to production** as it writes full request data including screenshots to disk.
 

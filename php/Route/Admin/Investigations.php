@@ -5,6 +5,7 @@ namespace OSM\Route\Admin;
 //site in the browsing history, or keep the words of a student's hidden pages in the activity
 //log (see Tools\Investigation). Investigations stay in tbl_investigation after they end, as a
 //record; clean them up by hand. Actions are logged as investigation.start, .end and .extend.
+//View results shows what each found (see results() and resultsLink()).
 class Investigations extends \OSM\Tools\Route {
 	const DURATIONS = [
 		'1h' => '1 hour',
@@ -88,6 +89,9 @@ class Investigations extends \OSM\Tools\Route {
 		}
 
 		$this->css = '
+			table.results {width:100%;border-collapse:collapse;}
+			table.results th, table.results td {padding:6px 8px;vertical-align:top;text-align:left;border-bottom:1px solid #eee;}
+			table.results td.words {word-break:break-word;}
 			.content {max-width:1200px;margin:auto;padding-top:20px;}
 			form.edit {background:#f7f7f7;border:1px solid #ddd;padding:16px;margin-bottom:24px;}
 			form.edit label {display:block;margin-top:10px;font-weight:bold;}
@@ -101,15 +105,20 @@ class Investigations extends \OSM\Tools\Route {
 			.ended {color:#777;}
 		';
 
+		if (isset($_GET['results'])){
+			$this->results(intval($_GET['results']), $self);
+			return;
+		}
+
 		echo '<h2>Investigations</h2>';
 		echo '<p>Temporary, closer looks at one student or one site. Each runs until its end time, then stops by itself. '
 			.'Ended investigations stay listed below as a record.</p>';
 		echo '<ul>';
 		echo '<li><b>Record every background request</b>: the browsing history keeps every background request of the user and/or site, with full addresses, '
-			.'whatever <code>historyBackgroundRequests</code> says. For a site that is not working for someone. Search the History page as usual.</li>';
+			.'whatever <code>historyBackgroundRequests</code> says. For a site that is not working for someone. <b>View results</b> opens the History page searched for it.</li>';
 		echo '<li><b>Keep the words of hidden pages</b>: for this student, the first words of pages without a real address '
 			.'(<code>screenscrapeWatchURLs</code>, e.g. <code>about:blank</code>, often a game or proxy hidden in a blank tab) go to the activity log as '
-			.'<code>screenscrape.watch</code>, which only admins can read. Needs page-text checks (screenscrape) on for the student.</li>';
+			.'<code>screenscrape.watch</code>, which only admins can read; <b>View results</b> lists them. Needs page-text checks (screenscrape) on for the student.</li>';
 		echo '</ul>';
 
 		//start a new one
@@ -164,6 +173,7 @@ class Investigations extends \OSM\Tools\Route {
 			echo '</td>';
 			echo '<td>'.htmlentities($row['note']).'</td>';
 			echo '<td>';
+			echo self::resultsLink($row, $self).' ';
 			if ($running){
 				echo '<form method="post" action="'.htmlentities($self).'"><input type="hidden" name="action" value="end" />'
 					.'<input type="hidden" name="id" value="'.intval($row['id']).'" /><input type="submit" value="End now" /></form> ';
@@ -176,6 +186,86 @@ class Investigations extends \OSM\Tools\Route {
 				echo '</select><input type="submit" value="Set end" /></form>';
 			}
 			echo '</td>';
+			echo '</tr>';
+		}
+		echo '</table>';
+	}
+
+	//What an investigation found. Watch: its screenscrape.watch entries from the activity log,
+	//shown here. Background requests: a button that opens the History page searched for them.
+	private static function resultsLink($row, $self){
+		if ($row['kind'] == 'watch'){
+			return '<a href="'.htmlentities($self.'&results='.intval($row['id'])).'">View results</a>';
+		}
+		//the History page searches one day, or up to 14 days with a filter
+		$from = date('Y-m-d', strtotime($row['starts']));
+		$to = date('Y-m-d', min(strtotime($row['ends']), time()));
+		if ($to < $from){$to = $from;}
+		if ((strtotime($to) - strtotime($from)) / 86400 >= 14){$to = date('Y-m-d', strtotime($from.' +13 days'));}
+		//its URL filter matches part of the address: a simple: site by its domain, a plain one
+		//as it is; a regex: site cannot be passed, so the user alone is searched
+		$site = $row['site'];
+		if (substr($site, 0, 7) == 'simple:'){
+			$site = substr($site, 7);
+		} elseif (substr($site, 0, 6) == 'regex:'){
+			$site = '';
+		}
+		//with neither, the History page will not search more than one day
+		if ($row['username'] == '' && $site == ''){
+			return '<span class="ended">search the History page by hand (a regex: site)</span>';
+		}
+		$fields = [
+			'date' => $from,
+			'enddate' => $to == $from ? '' : $to,
+			'username' => $row['username'],
+			'urlfilter' => $site,
+			'showadvanced' => '1',
+			'search' => 'Search',
+		];
+		$html = '<form method="post" action="/?route=Monitor\\Filterlog">';
+		foreach($fields as $name => $value){
+			$html .= '<input type="hidden" name="'.$name.'" value="'.htmlentities($value).'" />';
+		}
+		return $html.'<input type="submit" value="View results" /></form>';
+	}
+
+	//a watch investigation's entries: that student's hidden pages from its start to its end
+	private function results($id, $self){
+		$row = \OSM\Tools\DB::select('tbl_investigation', ['fields' => ['id' => $id]])[0] ?? null;
+		echo '<p><a href="'.htmlentities($self).'">&larr; Investigations</a></p>';
+		if ($row === null || $row['kind'] != 'watch'){
+			echo '<p>No such watch investigation.</p>';
+			return;
+		}
+		$limit = 500;
+		$rows = \OSM\Tools\DB::selectRaw('SELECT timestamp, data FROM tbl_log'
+			.' WHERE type = "screenscrape.watch" AND targetid = :username AND timestamp BETWEEN :starts AND :ends'
+			.' ORDER BY id DESC LIMIT '.$limit,
+			[':username' => $row['username'], ':starts' => $row['starts'], ':ends' => $row['ends']]);
+
+		echo '<h2>Investigation #'.intval($row['id']).': hidden pages of '.htmlentities($row['username']).'</h2>';
+		echo '<p>'.htmlentities($row['starts']).' to '.htmlentities($row['ends'])
+			.($row['note'] != '' ? ' &middot; '.htmlentities($row['note']) : '').'</p>';
+		if (empty($rows)){
+			echo '<p>Nothing kept yet. Entries appear when the student has a page without a real address open '
+				.'(<code>screenscrapeWatchURLs</code>) and page-text checks (screenscrape) are on for them.</p>';
+			return;
+		}
+		echo '<p>'.count($rows).' entr'.(count($rows) == 1 ? 'y' : 'ies').', newest first'
+			.(count($rows) == $limit ? ' (the newest '.$limit.'; see Admin &gt; View Log for the rest)' : '').'. '
+			.'The same page is kept once an hour unless its words change.</p>';
+		$devices = [];
+		echo '<table class="results"><tr><th>Time</th><th>Address</th><th>Device</th><th>Words</th></tr>';
+		foreach($rows as $r){
+			$data = json_decode($r['data'], true);
+			if (!is_array($data)){$data = [];}
+			echo '<tr>';
+			echo '<td>'.htmlentities($r['timestamp']).'</td>';
+			echo '<td>'.htmlentities((string)($data['url'] ?? '')).'</td>';
+			$device = (string)($data['deviceID'] ?? '');
+			if (!isset($devices[$device])){$devices[$device] = $device == '' ? '' : ($this->niceName($device) ?: $device);}
+			echo '<td>'.htmlentities($devices[$device]).'</td>';
+			echo '<td class="words">'.htmlentities((string)($data['words'] ?? '')).'</td>';
 			echo '</tr>';
 		}
 		echo '</table>';
