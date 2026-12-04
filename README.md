@@ -92,9 +92,10 @@ Key configuration options:
 |---|---|---|
 | `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,example.org` |
 | `blockPageLink` | _(empty)_ | A link shown on the block page, e.g. a form to ask for a site to be reviewed. `{url}`, `{username}` and `{reason}` are replaced with the blocked page's details (URL encoded), so a Google Form can be prefilled. Must start with `http://` or `https://`; empty shows no link |
-| `blockPageLinkText` | `Think this page should not be blocked? Ask for it to be reviewed.` | The text of that link |
+| `blockPageLinkText` | _(empty)_ | The text of that link. With no `blockPageLink`, it is shown on the block page as a plain message instead, e.g. `Please notify your instructor if this block needs to be reviewed.` |
 | `rewriteNotifyInterval` | `600` | A REWRITE rule shows the student a Chrome notification, "OSM: page rewritten" with the rule's number and comment, at most once per this many seconds per rule; `0` shows none |
-| `uploadDeniedLogInterval` | `3600` | A refused check-in is logged at most once per this many seconds for the same user and device (`0` logs every attempt): `upload.denied` (refused by `allowedUserDomains`; with the reason, device, extension version and browser) and `upload.malformed` (unreadable data; with the error, size and the start and end of the data) |
+| `uploadDeniedLogInterval` | `3600` | A refused check-in is logged at most once per this many seconds for the same user and device (`0` logs every attempt): `upload.denied` (refused by `allowedUserDomains`; with the reason, device, extension version and browser) and `upload.malformed` (unreadable data; with the error, whether it was cut off, the size the browser declared and the size that arrived, the connecting IP and any `Via` / `X-Forwarded-For` proxy headers, and the start and end of the data) |
+| `triggerEmailInterval` | `0` | A TRIGGER rule emails at most once per this many seconds for the same user and rule (URL and screenscrape triggers alike); matches in between are still in the browsing history. `0` emails every match |
 | `enableGoogleClassroom` | `false` | Enable Google Classroom integration on the index page |
 | `enableOneRoster` | `false` | Enable OneRoster roster sync and class monitoring |
 | `enableLab` | `true` | Enable device lab monitoring |
@@ -111,6 +112,8 @@ Key configuration options:
 | `cacheClearPendingTimeout` | `604800` | How long a clear from Clear User Cache waits for an offline user to check in (default 7 days) |
 | `filterViaServer` | `false` | Enable server-side URL filtering |
 | `filterLogQueryTimeout` | `120` | Browsing history searches are stopped after this many seconds, with a message to narrow the search, instead of running on in the database after the page has given up |
+| `historyBackgroundRequests` | `"all"` | How allowed background requests (`xmlhttprequest`), usually most of the browsing history, are recorded: `"all"` (every request, full URL), `"hosts"` (each host once per page load, host only, e.g. `https://docs.google.com/`) or `"none"`. Blocks, rewrites and triggers are always recorded, as are pages, frames and page-text checks. See [Browsing history volume](#browsing-history-volume) |
+| `historyDebug` | `[]` | Record every background request in full for a user, a site or both, until a set time, whatever `historyBackgroundRequests` says. A list of `{"user": …, "site": …, "until": "YYYY-MM-DD HH:MM"}`; `site` takes a rule's URL patterns. Entries past their `until` are ignored |
 | `filterLogWarnDays` | `90` | Admins see the size of the browsing history on the home page, with a reminder when it goes back more than this many days; `0` turns the reminder off. Old history is moved out of the database with `contrib/osm-archive.sh` (see `contrib/README.md`) |
 | `screenscrapeTriggerWait` | `60` | Seconds a screenscrape TRIGGER email waits for screenshots taken after the trigger before it is sent. The email carries up to three: the last one before the trigger, the first one after it, and one `screenscrapeTriggerSecondDelay` seconds later. Whatever has arrived by then is sent; `0` sends at once with the last screenshot only |
 | `screenscrapeTriggerSecondDelay` | `15` | Seconds after the first post-trigger screenshot to take the second one |
@@ -120,6 +123,30 @@ Key configuration options:
 | `sessionTimeout` | `28800` | Web session timeout in seconds (default 8 hours) |
 | `bypassTimeout` | `28800` | Bypass group timeout in seconds (default 8 hours) |
 | `userGroupTimeout` | `28800` | User group session timeout in seconds (default 8 hours) |
+
+#### Browsing history volume
+
+Every filtered request is recorded in the browsing history, and most of them are background
+requests a page makes while it is open (Google Docs saving, a video loading the next one).
+On one district's school day they were 84% of about 5.6 million rows; pages opened were 5%,
+and blocks 0.2%. `historyBackgroundRequests` decides how much of that is kept. In the Config
+Editor each value is JSON, so strings keep their quotes:
+
+| Setting | Value | Effect |
+|---|---|---|
+| `historyBackgroundRequests` | `"all"` | Every background request, full URL (the default) |
+| | `"hosts"` | Each background host once per page load, host only: shows which services a page used, without the volume or the typed text request URLs often carry |
+| | `"none"` | No allowed background requests |
+| `historyDebug` | `[{"user": "student@example.com", "until": "2026-12-05 15:00"}]` | One student's background requests in full until then, e.g. while a site misbehaves for them |
+| | `[{"site": "regex:(?i)\\.instructure\\.com", "until": "2026-12-05 23:59"}]` | One site's background requests in full, for everyone, until then |
+| | `[{"user": "student@example.com", "site": "simple:youtube.com", "until": "2026-12-05 15:00"}]` | Both must match |
+
+Blocks, rewrites and triggers are always recorded, of every type, as are pages, frames and
+page-text checks (rows with no type, shown as `page text`: the time and URL of the tab on
+screen, never its text). The User Usage Report counts pages opened and page-text checks, so
+switching background requests to `"hosts"` or `"none"` does not change screen time, and the
+Usage Report (students active per 5 minutes) becomes more accurate, since pages keep making
+background requests while a student is idle.
 
 > **Note:** `debug` defaults to `true` which is useful during initial setup to verify the extension is communicating correctly. Check `osm-data/clients/debug-in/` to inspect incoming data. **Disable debug mode before going to production** as it writes full request data including screenshots to disk.
 
