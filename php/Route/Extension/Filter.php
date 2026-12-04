@@ -234,7 +234,7 @@ class Filter extends \OSM\Tools\Route {
 
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){
 					break;
-				} elseif ($entry['action'] == 'TRIGGER'){
+				} elseif ($entry['action'] == 'TRIGGER' && self::triggerEmailAllowed($data['email'], $entry['id'])){
 					$email = $entry['appName'];
 
 					$uid = md5(uniqid(time()));
@@ -261,7 +261,7 @@ class Filter extends \OSM\Tools\Route {
 						$raw .= chunk_split(base64_encode($screenshot))."\r\n\r\n";
 					}
 					$raw .= "--".$uid."--";
-					mail($email, 'OSM Trigger Alert', $raw, $header);
+					mail($email, self::triggerSubject($data['email']), $raw, $header);
 				}
 			}
 		}

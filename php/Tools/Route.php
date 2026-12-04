@@ -293,4 +293,26 @@ class Route {
 			return ($data == $value);
 		}
 	}
+
+	//Subject of a TRIGGER alert email. It names the student, so Gmail and other clients that
+	//thread by subject keep each student's alerts in a thread of their own instead of one
+	//thread for everyone. The address comes from the extension: anything that is not a
+	//printable character is dropped, so it cannot add a header to the email.
+	public static function triggerSubject($username){
+		$username = preg_replace('/[^\x21-\x7E]/', '', (string)$username);
+		$username = substr($username, 0, 128);
+		return 'OSM Trigger Alert: '.($username == '' ? 'unknown user' : $username);
+	}
+
+	//Whether a TRIGGER alert email may go out now for this user and rule, given
+	//triggerEmailInterval; when it may, starts the interval. Always true when the interval is 0.
+	public static function triggerEmailAllowed($username, $ruleID){
+		$interval = intval(\OSM\Tools\Config::get('triggerEmailInterval'));
+		if ($interval <= 0){return true;}
+		//md5: TempDB keys keep only [0-9a-zA-Z/-*], which would merge a.b@ and ab@
+		$key = 'triggeremail/'.md5(strtolower((string)$username)).'-'.intval($ruleID);
+		if (\OSM\Tools\TempDB::get($key) !== null){return false;}
+		\OSM\Tools\TempDB::set($key, '1', $interval);
+		return true;
+	}
 }

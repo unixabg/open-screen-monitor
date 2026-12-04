@@ -170,7 +170,10 @@ class Screenscrape extends \OSM\Tools\Route {
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){
 					break;
 				} elseif ($entry['action'] == 'TRIGGER'){
-					$this->triggerEmail($entry['appName'], $data, $post, $word, $now);
+					//still logged above when rate limited; only the email is skipped
+					if (self::triggerEmailAllowed($data['email'], $entry['id'])){
+						$this->triggerEmail($entry['appName'], $data, $post, $word, $now);
+					}
 					break;
 				}
 			}
@@ -256,7 +259,7 @@ class Screenscrape extends \OSM\Tools\Route {
 			$raw .= chunk_split(base64_encode($shot[1]))."\r\n\r\n";
 		}
 		$raw .= "--".$uid."--";
-		mail($email, 'OSM Trigger Alert', $raw, $header);
+		mail($email, self::triggerSubject($data['email']), $raw, $header);
 	}
 
 	//Wait for a screenshot uploaded after $after (a time), until $deadline.

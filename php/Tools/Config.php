@@ -24,6 +24,12 @@ class Config {
 			//number and comment), at most once per this many seconds per rule; 0 = never
 			self::$config['rewriteNotifyInterval']=600;
 
+			//a TRIGGER rule emails at most once per this many seconds for the same user and rule
+			//(URL and screenscrape triggers alike); matches in between are still logged in the
+			//browsing history. Per rule, so one noisy rule cannot hold back another rule's alert
+			//for the same student. 0 = email every match
+			self::$config['triggerEmailInterval'] = 0;
+
 			//a device running an older extension than the one built with Admin > Build Extension
 			//is asked to update itself, at most once per this many seconds; 0 = never ask
 			self::$config['extensionUpdateCheckInterval'] = 3600;
