@@ -246,6 +246,9 @@ KEEP_DAYS=60 DRY_RUN=1 ./osm-archive.sh       # list the days that would be arch
 KEEP_DAYS=60 ./osm-archive.sh                 # archive every day older than 60 days
 KEEP_DAYS=60 MAX_DAYS=10 ./osm-archive.sh     # stop after 10 days; run again to continue
 ARCHIVE_DIR=/mnt/nas/osm-history KEEP_DAYS=60 ./osm-archive.sh
+TABLE=tbl_filter_log_old BEFORE=2026-11-26 ./osm-archive.sh
+                                              # after a fresh start (see osm-history-rebuild.sh):
+                                              # every day before that date, from the old table
 ```
 
 Writes, so run it as `root`. It reads the database connection from `osm-data/db.json`
@@ -409,12 +412,44 @@ Run it as `root`, inside `screen` or `tmux`.
   shows that many rows fewer.
 - Do not run `osm-archive.sh` while a rebuild is in progress.
 
+#### Starting fresh with recent days
+
+With `KEEP_DAYS=N`, `copy` builds a fresh table holding only today and the N days before
+it. The rest of the history stays in the old table after the swap, to be archived from
+there. Use it when the table is damaged and a full rebuild is more than is needed, or on a
+machine where long index builds go wrong (unreliable memory): the new table gets its
+indexes while it is still empty, and the copied rows fill them as they arrive, so there is
+no big index build.
+
+```bash
+KEEP_DAYS=7 ./osm-history-rebuild.sh copy    # 1. a fresh table with the last 7 days
+./osm-history-rebuild.sh swap                # 2. swap; compares the kept rows; prints step 3
+TABLE=tbl_filter_log_old BEFORE=2026-11-26 ./osm-archive.sh   # 3. archive the older days
+mysql osm -e "SELECT COUNT(*) FROM tbl_filter_log_old o LEFT JOIN tbl_filter_log l ON l.id = o.id WHERE l.id IS NULL"
+mysql osm -e "DROP TABLE tbl_filter_log_old" # 4. once that count is 0
+```
+
+- **Staff see** the kept days plus everything new; older days are only in the archive
+  files. The live table then grows as usual, and the nightly archive trims it to its own
+  `KEEP_DAYS`.
+- **`BEFORE`** is the first kept day, which `swap` prints. It is a fixed date, not a number
+  of days, so the archive never reaches the kept days, which are in both tables until the
+  old one is dropped. `TABLE` accepts only `tbl_filter_log` and `tbl_filter_log_old`.
+- **The nightly archive** of the live table is unaffected. The two runs share a lock, so if
+  they would overlap, the second stops and reports that one is already running.
+- **Before dropping** the old table, the count above confirms every row left in it (the
+  kept days) is also in the live table.
+
 **Status:** tested on a scratch MariaDB 10.11 with about 370,000 rows while a second
 process kept inserting rows as the site does: a copy killed and continued, the index
 build with and without `TMP_DIR`, the swap, a batch that fails and is stepped over, and
 the refusals. After the swap every original row was identical, and every row inserted
-during the run was present exactly once. Not yet run on MariaDB 11.8 or on a damaged or
-production-size table.
+during the run was present exactly once. `KEEP_DAYS` and the old table's archive were
+tested the same way with 14 days of rows: no insert was lost or failed during the copy and
+the swap, the kept rows matched, every archived day matched its file, and every row left in
+the old table was in the live one. On Dec 3, 2026, a `KEEP_DAYS=7` start was run on a
+production table on MariaDB 11.8 (about 204 million rows, with damaged index builds): the
+fresh table passed `CHECK TABLE`.
 
 ---
 
