@@ -34,6 +34,20 @@ class Config {
 			//is asked to update itself, at most once per this many seconds; 0 = never ask
 			self::$config['extensionUpdateCheckInterval'] = 3600;
 
+			//allowed background requests (xmlhttprequest) in the browsing history: "all" (every
+			//request, the full URL), "hosts" (each host once per page load, host only, e.g.
+			//https://docs.google.com/) or "none". They are most of the history (often 80% or
+			//more) and rarely needed. Everything OSM acts on (blocks, rewrites, triggers), and
+			//every page, frame and page-text check, is recorded whatever this says
+			self::$config['historyBackgroundRequests'] = 'all';
+
+			//while debugging, record every background request for a user, a site or both, in
+			//full, until a set time, whatever historyBackgroundRequests says. A list of
+			//{"user": "student@example.com", "site": "regex:(?i)instructure\\.com",
+			// "until": "2026-12-05 15:00"}; site uses the same patterns as a rule's URL.
+			//Entries past their "until" are ignored
+			self::$config['historyDebug'] = [];
+
 			//set the default time chrome will scan the active tab for flagged words
 			self::$config['screenscrapeTime']=20000;
 

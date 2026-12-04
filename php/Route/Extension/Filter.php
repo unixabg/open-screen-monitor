@@ -186,19 +186,23 @@ class Filter extends \OSM\Tools\Route {
 		//send it back
 		$this->sendAndClose(json_encode($toReturn));
 
-		//log it
-		\OSM\Tools\FilterLog::insert([
-			'date' => date('Y-m-d',$now),
-			'time' => date('H:i:s',$now),
-			'ip' => $_SERVER['REMOTE_ADDR'],
-			'username' => $data['email'],
-			'deviceid' => $data['deviceID'],
-			'action' => $action,
-			'type' => $data['type'],
-			'url' => substr($data['url'],0,2047),
-			'initiator' => substr($data['initiator'],0,1023),
-			'ruleid' => $ruleID,
-		]);
+		//log it; allowed background requests as historyBackgroundRequests says
+		\OSM\Tools\FilterLog::notePageLoad($data);
+		$historyURL = \OSM\Tools\FilterLog::historyURL($data, $action, $this->historyDebug($data));
+		if ($historyURL !== null){
+			\OSM\Tools\FilterLog::insert([
+				'date' => date('Y-m-d',$now),
+				'time' => date('H:i:s',$now),
+				'ip' => $_SERVER['REMOTE_ADDR'],
+				'username' => $data['email'],
+				'deviceid' => $data['deviceID'],
+				'action' => $action,
+				'type' => $data['type'],
+				'url' => $historyURL,
+				'initiator' => substr($data['initiator'],0,1023),
+				'ruleid' => $ruleID,
+			]);
+		}
 
 		//look for email triggers
 		$defaultTypes = \OSM\Tools\Config::get('filterviaserverDefaultTriggerTypes');
@@ -285,4 +289,23 @@ class Filter extends \OSM\Tools\Route {
 		}
 		return $new;
 	}
+
+	//a historyDebug entry that is still running and matches this request's user and site
+	private function historyDebug($data){
+		$entries = \OSM\Tools\Config::get('historyDebug');
+		if (!is_array($entries) || empty($entries)){return false;}
+		foreach($entries as $entry){
+			if (!is_array($entry)){continue;}
+			$until = strtotime((string)($entry['until'] ?? ''));
+			if (!$until || time() > $until){continue;}
+			$user = trim((string)($entry['user'] ?? ''));
+			$site = trim((string)($entry['site'] ?? ''));
+			if ($user === '' && $site === ''){continue;}
+			if ($user !== '' && strcasecmp($user, (string)($data['email'] ?? '')) != 0){continue;}
+			if ($site !== '' && !$this->testURL($data, $site)){continue;}
+			return true;
+		}
+		return false;
+	}
+
 }

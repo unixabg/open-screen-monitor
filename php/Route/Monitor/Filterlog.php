@@ -40,13 +40,15 @@ class Filterlog extends \OSM\Tools\Route {
 		$urlfilter = $_POST['urlfilter'] ?? '';
 
 		$action = $_POST['action'] ?? '';
-		$actions = [''=>'','ALLOW'=>'Allowed Requests','BLOCK'=>'Filtered Requests','REWRITE'=>'Rewritten Requests','TRIGGER'=>'Trigger','TRIGGER_EXEMPTION'=>'Trigger Exemptions'];
+		$actions = [''=>'','ALLOW'=>'Allowed Requests','BLOCK'=>'Filtered Requests','REWRITE'=>'Rewritten Requests','TRIGGER'=>'Trigger','TRIGGER_EXEMPTION'=>'Trigger Exemptions','NOACTION'=>'Page Text, No Action'];
 		$actionTypes = [
 			'ALLOW' => ['ALLOW'],
 			'BLOCK' => ['BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE','KEYWORDBLOCK','REDIRECT','CANCEL'],
 			'REWRITE' => ['REWRITE'],
 			'TRIGGER' => ['TRIGGER'],
 			'TRIGGER_EXEMPTION' => ['TRIGGER_EXEMPT'],
+			//page-text checks that no rule acted on are recorded with no action
+			'NOACTION' => [''],
 		];
 
 
@@ -317,7 +319,7 @@ class Filterlog extends \OSM\Tools\Route {
 					if ($row['action'] == 'KEYWORDBLOCK') {
 						$results .= '<br /><b>Key Word:</b> '.htmlentities($row['type']);
 					} else {
-						$results .= '<br /><b>Type:</b> '.htmlentities($row['type']);
+						$results .= '<br /><b>Type:</b> '.htmlentities($row['type'] == '' ? 'page text' : $row['type']);
 					}
 					$results .= '<br /><b>Initiator:</b> '.htmlentities($row['initiator']);
 				}
@@ -384,7 +386,7 @@ class Filterlog extends \OSM\Tools\Route {
 		echo '<div id="reports">';
 			echo '<h3>Report Summary</h3>';
 			foreach($stats as $stat => $count){
-				echo '<br /><b>'.htmlentities($stat).':</b> '.$count;
+				echo '<br /><b>'.htmlentities($stat == '' ? 'NO ACTION' : $stat).':</b> '.$count;
 			}
 		echo '</div>';
 		echo '</td>';

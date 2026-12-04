@@ -11,6 +11,45 @@ namespace OSM\Tools;
 class FilterLog {
 	const GROUP_LIST = -1;
 
+	//request types recorded as historyBackgroundRequests says when they are allowed
+	const BACKGROUND_TYPES = ['xmlhttprequest'];
+
+	//what of a filtered request goes in the browsing history: the URL to record, or null to
+	//record nothing. Only allowed background requests are ever shortened or left out;
+	//$debug = a historyDebug entry matches this request (Extension\Filter decides that)
+	public static function historyURL(array $data, string $action, bool $debug){
+		$url = substr((string)($data['url'] ?? ''),0,2047);
+		if ($action != 'ALLOW' || !in_array($data['type'] ?? '', self::BACKGROUND_TYPES) || $debug){
+			return $url;
+		}
+		$mode = Config::get('historyBackgroundRequests');
+		if ($mode == 'none'){return null;}
+		if ($mode != 'hosts'){return $url;}
+
+		//hosts: just scheme://host/, once per host per page load. The page load is the
+		//last main_frame from this user and device (notePageLoad); with none seen yet,
+		//once per host per hour
+		$parts = parse_url((string)($data['url'] ?? ''));
+		if (empty($parts['host'])){return null;}
+		$host = strtolower(($parts['scheme'] ?? 'https').'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').'/');
+		$session = self::pageSession($data);
+		$page = (string)(TempDB::get('historypage/'.$session) ?? '');
+		$key = 'historyhost/'.$session.'-'.md5($host);
+		if (TempDB::get($key) === $page){return null;}
+		TempDB::set($key, $page, 3600);
+		return $host;
+	}
+
+	//a main_frame request starts a new page load for historyURL's hosts mode
+	public static function notePageLoad(array $data){
+		if (($data['type'] ?? '') != 'main_frame' || Config::get('historyBackgroundRequests') != 'hosts'){return;}
+		TempDB::set('historypage/'.self::pageSession($data), uniqid('', true), 3600);
+	}
+
+	private static function pageSession(array $data){
+		return md5(($data['email'] ?? '').'|'.($data['deviceID'] ?? '').'|'.($data['sessionID'] ?? ''));
+	}
+
 	//whether tbl_filter_log has ruleid yet; null until an insert finds out
 	private static $hasRuleID = null;
 
