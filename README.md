@@ -291,6 +291,7 @@ the default filter types configured in `filterviaserverDefaultFilterTypes` (typi
 | `main_frame` | Top-level page navigations — typing a URL, clicking a link | Most blocking rules |
 | `sub_frame` | Iframes and embedded frames within a page | Blocking embedded content |
 | `xmlhttprequest` | Background API and AJAX calls | Blocking data exfiltration |
+| `websocket` | WebSocket connections (`ws://`, `wss://`); needs `websocket` in `filterResourceTypes` | [Detecting browser Linux, VMs and web proxies](#detecting-browser-linux-vms-and-web-proxies) |
 | `script` | JavaScript files loaded by pages | Advanced content blocking |
 | `image` | Image files | Rarely needed |
 | `media` | Audio and video files | Blocking media streaming |
@@ -424,6 +425,79 @@ other parameters, e.g. `safe=active`, are kept.)_
 URL: https://safepage.com | Action: TRIGGER_EXEMPT | Priority: 20
 ```
 _(TRIGGER rule at Priority: 10 — TRIGGER_EXEMPT fires first since 20 > 10)_
+
+#### Detecting browser Linux, VMs and web proxies
+
+Some sites run a whole computer inside a tab: an emulator compiled to WebAssembly boots Linux
+(for example linuxontab.com, copy.sh/v86, webvm.io, bellard.org/jslinux). Its traffic goes
+over a WebSocket to a relay server (the WISP protocol and similar), so OSM sees only the
+connection to the relay, not the sites reached through it. A text browser such as `lynx`, or
+`curl`, inside it reaches pages no rule checks. Web proxy sites (Ultraviolet, Scramjet) use the
+same relays. The source of these tools is public and new copies appear on new domains, so the
+rules below look for what they have in common instead of naming each site.
+
+**Setup**
+
+- Add `websocket` to `filterResourceTypes` in the Config Editor, for example
+  `["main_frame","sub_frame","xmlhttprequest","websocket","trigger_exempt"]`. Pages open
+  few WebSockets, so this adds little load. Allowed WebSocket connections are recorded in the
+  browsing history with their full URL, as pages are; `historyBackgroundRequests` does not
+  apply to them.
+- Give each rule its Resource Type: a blank Resource Type covers only
+  `filterviaserverDefaultFilterTypes` and `filterviaserverDefaultTriggerTypes`.
+- Use `regex:` for `ws://` and `wss://` addresses: `simple:` matches only `http(s)://`.
+- Write `/` in a regex as is: OSM escapes it, so `\/` breaks the pattern.
+- One page load makes many matching requests (an emulator downloads its files in pieces), so
+  set `triggerEmailInterval` (for example `600`) to get one email per student and rule.
+- Start the rules as TRIGGER, read the browsing history for false alarms, then change the
+  rules that only catch what you meant to BLOCKPAGE.
+
+**Rules** (replace `admin@example.com` with the address for the alerts)
+
+The relay connection; the WISP, bare-server, epoxy and libcurl.js transports usually sit at a
+path of that name:
+```
+URL: regex:(?i)^wss?://[^/]+/(?:[^?#]*/)?(?:wisp|bare|epoxy|libcurl)(?:/|\?|#|$) | Resource Type: websocket | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+Relays whose host name gives them away (this one matches `wss://linuxontab-tunnel.fly.dev/`):
+```
+URL: regex:(?i)^wss?://[^/]*(?:tunnel|relay|wisp|bare|proxy)[^/]*/ | Resource Type: websocket | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+The emulator's files, fetched by the page: the v86 engine, its BIOS files, and a disk image.
+The disk image rule also matches a class downloading an ISO, so it has a lower priority:
+```
+URL: regex:(?i)^https?://[^?#]*/(?:libv86|v86)(?:[._-][a-z0-9]+)*\.(?:wasm|js)(?:[?#]|$) | Resource Type: xmlhttprequest | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+URL: regex:(?i)^https?://[^?#]*/(?:seabios|vgabios|bochs-bios)[^/?#]*\.bin(?:[?#]|$) | Resource Type: xmlhttprequest | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+URL: regex:(?i)^https?://[^?#]*/[^/?#]+\.(?:iso|img|qcow2|vhd)(?:[?#]|$) | Resource Type: xmlhttprequest | Action: TRIGGER | App Name: admin@example.com | Priority: 5
+```
+Web proxy pages (Ultraviolet and Scramjet put the proxied address after `/service/`):
+```
+URL: regex:(?i)^https?://[^/]+/(?:[^?#]*/)?(?:uv|scram|scramjet)/service/ | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+Known sites, a candidate for BLOCKPAGE:
+```
+URL: regex:(?i)^https?://(?:[a-z0-9-]+\.)*(?:linuxontab\.com|webvm\.io|copy\.sh/v86|bellard\.org/jslinux)(?:[/?#:]|$) | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+Boot and login text on the page (needs `screenscrape`). A terminal drawn on a canvas has no
+page text, so this rule can miss what the network rules above catch:
+```
+Resource Type: SCREENSCRAPE | Action: TRIGGER | Initiator: 1,localhost login:|welcome to alpine|apk add|linux version 6.|seabios | App Name: admin@example.com
+```
+A teacher who uses these tools on purpose, evaluated first. TRIGGER and TRIGGER_EXEMPT rules
+compare Username exactly (`regex:` is not supported there), and a blank Resource Type does
+not cover `websocket` or `xmlhttprequest`, so give each user one rule per Resource Type:
+```
+Action: TRIGGER_EXEMPT | Username: teacher1@example.com | Priority: 20
+Action: TRIGGER_EXEMPT | Username: teacher1@example.com | Resource Type: websocket | Priority: 20
+Action: TRIGGER_EXEMPT | Username: teacher1@example.com | Resource Type: xmlhttprequest | Priority: 20
+```
+
+A BLOCK or BLOCKPAGE on a `websocket` rule sends the frame that opened the connection to the
+block page (or `about:blank`), as for other background requests. A connection opened by a web
+worker has no tab to send there; its TRIGGER email is still sent.
+
+To check the rules, open one of the sites on a test device as a student, run `apk update` in
+its terminal, and search the browsing history for TRIGGER.
 
 #### Rule Testing Tips
 

@@ -198,6 +198,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		echo '<li><b>main_frame</b> — top-level page navigations only</li>';
 		echo '<li><b>sub_frame</b> — iframes and embedded frames</li>';
 		echo '<li><b>xmlhttprequest</b> — AJAX/API requests</li>';
+		echo '<li><b>websocket</b> — WebSocket connections (<code>ws://</code>, <code>wss://</code>), which browser-based Linux, VMs and web proxies use to reach the internet. Only checked when <code>filterResourceTypes</code> includes <code>websocket</code>. Use a <code>regex:</code> URL: <code>simple:</code> matches only http(s) addresses. A blank Resource Type never covers websocket.</li>';
 		echo '<li><b>image, media, script, stylesheet</b> — specific asset types</li>';
 		echo '<li><b>SCREENSCRAPE</b> — page text content scan instead of URL match. Used with BLOCKPAGE or TRIGGER actions.</li>';
 		echo '</ul></td></tr>';
