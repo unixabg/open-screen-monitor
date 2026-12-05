@@ -483,13 +483,12 @@ page text, so this rule can miss what the network rules above catch:
 ```
 Resource Type: SCREENSCRAPE | Action: TRIGGER | Initiator: 1,localhost login:|welcome to alpine|apk add|linux version 6.|seabios | App Name: admin@example.com
 ```
-A teacher who uses these tools on purpose, evaluated first. TRIGGER and TRIGGER_EXEMPT rules
-compare Username exactly (`regex:` is not supported there), and a blank Resource Type does
-not cover `websocket` or `xmlhttprequest`, so give each user one rule per Resource Type:
+Teachers who use these tools on purpose, evaluated first. A blank Resource Type does not cover
+`websocket` or `xmlhttprequest`, so add one rule per Resource Type:
 ```
-Action: TRIGGER_EXEMPT | Username: teacher1@example.com | Priority: 20
-Action: TRIGGER_EXEMPT | Username: teacher1@example.com | Resource Type: websocket | Priority: 20
-Action: TRIGGER_EXEMPT | Username: teacher1@example.com | Resource Type: xmlhttprequest | Priority: 20
+Action: TRIGGER_EXEMPT | Username: regex:^(teacher1|teacher2)@example\.com$ | Priority: 20
+Action: TRIGGER_EXEMPT | Username: regex:^(teacher1|teacher2)@example\.com$ | Resource Type: websocket | Priority: 20
+Action: TRIGGER_EXEMPT | Username: regex:^(teacher1|teacher2)@example\.com$ | Resource Type: xmlhttprequest | Priority: 20
 ```
 
 A BLOCK or BLOCKPAGE on a `websocket` rule sends the frame that opened the connection to the

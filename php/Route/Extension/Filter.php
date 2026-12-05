@@ -215,7 +215,7 @@ class Filter extends \OSM\Tools\Route {
 				if ($entry['resourceType'] != $data['type']){continue;}
 			}
 
-			if (!in_array($entry['username'],['',$data['email']])){continue;}
+			if ($entry['username'] != '' && !$this->testString($data['email'], $entry['username'])){continue;}
 
 			if ($entry['initiator'] != '' && !$this->testString($data['initiator'], $entry['initiator'])){continue;}
 
