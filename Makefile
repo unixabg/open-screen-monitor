@@ -56,7 +56,7 @@ PACKAGES = nginx mariadb-server curl openssl \
 
 SRC_DIR := $(CURDIR)
 
-.PHONY: all help deps install install-files cert letsencrypt letsencrypt-remove nginx fpm data db check upgrade uninstall purge
+.PHONY: all help deps install install-files cert letsencrypt letsencrypt-remove nginx fpm data db check schema upgrade uninstall purge
 
 all: help
 
@@ -76,6 +76,8 @@ help:
 	echo "  data       create $(DATA_DIR) and fix ownership/permissions"
 	echo "  db         create database and $(DATA_DIR)/db.json (skipped if db.json exists)"
 	echo "  check      smoke test the install"
+	echo "  schema     apply the database schema steps the code needs (stops before slow"
+	echo "             browsing history steps unless ALLOW_SLOW=yes)"
 	echo "  upgrade    replace the code in $(OSM_DIR), keep data and database"
 	echo "  uninstall  remove code and nginx site, keep data and database"
 	echo "  purge      uninstall + delete $(DATA_DIR) and the database (needs CONFIRM=yes)"
@@ -149,7 +151,7 @@ letsencrypt:
 	@host="$(OSM_HOST)"
 	case "$$host" in
 		*.*) ;;
-		*) echo "ERROR: OSM_HOST must be the public DNS name: make letsencrypt OSM_HOST=osm.yourdomain.com" >&2; exit 1;;
+		*) echo "ERROR: OSM_HOST must be the public DNS name: make letsencrypt OSM_HOST=osm.example.com" >&2; exit 1;;
 	esac
 	if [ ! -e "$(NGINX_SITE)" ]; then
 		echo "ERROR: $(NGINX_SITE) not found; run 'make install' first." >&2
@@ -445,7 +447,7 @@ check:
 	applied=$$(mysql -N $(DB_NAME) -e "SELECT value FROM tbl_config WHERE name='dbSchemaVersion'" 2>/dev/null || true)
 	required=$$(grep -o 'DB_SCHEMA_VERSION = [0-9]*' "$(OSM_DIR)/php/Route/Admin/Upgrade.php" | grep -o '[0-9]*$$' || true)
 	[ -n "$$applied" ] && [ "$$applied" = "$$required" ] && ok "schema version $$applied" \
-		|| ko "schema version is '$$applied', code requires '$$required' (see /?route=Admin\\Upgrade)"
+		|| ko "schema version is '$$applied', code requires '$$required' (run: make schema)"
 	# history ids are never reused (archiving does not give them back): warn well before they run out
 	idinfo=$$(mysql -N $(DB_NAME) -e "SELECT COLUMN_TYPE, (SELECT IFNULL(MAX(id),0) FROM tbl_filter_log) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '$(DB_NAME)' AND TABLE_NAME = 'tbl_filter_log' AND COLUMN_NAME = 'id'" 2>/dev/null || true)
 	if [ -n "$$idinfo" ]; then
@@ -510,9 +512,41 @@ check:
 	if [ -s "$(DATA_DIR)/error.log" ]; then ko "$(DATA_DIR)/error.log has entries"; fi
 	exit $$fail
 
+# Apply the database schema steps this code needs (the list Admin > Upgrade shows, read from
+# php/Route/Admin/Upgrade.php), oldest first. Each version is recorded only after its step
+# succeeds, so a failure stops with the database at the last good version; run it again
+# after fixing the cause. Steps that rebuild or copy the browsing history table can take
+# hours and need free disk: those stop here with the command, unless ALLOW_SLOW=yes
+# (see contrib/osm-history-rebuild.sh for the alternative to step 8).
+schema:
+	@required=$$(grep -o 'DB_SCHEMA_VERSION = [0-9]*' "$(OSM_DIR)/php/Route/Admin/Upgrade.php" | grep -o '[0-9]*$$')
+	applied=$$(mysql -N $(DB_NAME) -e "SELECT value FROM tbl_config WHERE name='dbSchemaVersion'")
+	[ -n "$$required" ] && [ -n "$$applied" ] || { echo "ERROR: cannot read the schema versions (code in $(OSM_DIR), database $(DB_NAME))" >&2; exit 1; }
+	if [ "$$applied" -ge "$$required" ]; then echo "Schema version $$applied is up to date."; exit 0; fi
+	echo "Schema version $$applied, code requires $$required."
+	steps=$$(mktemp -d); trap 'rm -rf "$$steps"' EXIT
+	php -r '$$GLOBALS["dataDir"] = "/nonexistent"; require $$argv[1]; $$m = (new ReflectionClass("OSM\\Route\\Admin\\Upgrade"))->getProperty("migrations"); $$m->setAccessible(true); foreach ($$m->getValue() as $$v => $$sql){ file_put_contents($$argv[2]."/".$$v.".sql", $$sql."\n"); }' \
+		"$(OSM_DIR)/php/Tools/Autoload.php" "$$steps"
+	for v in $$(seq $$((applied + 1)) $$required); do
+		[ -f "$$steps/$$v.sql" ] || { echo "ERROR: no step for schema version $$v in Upgrade.php" >&2; exit 1; }
+		if grep -q 'tbl_filter_log' "$$steps/$$v.sql" && ! grep -q 'ALGORITHM=INSTANT' "$$steps/$$v.sql" && [ "$(ALLOW_SLOW)" != "yes" ]; then
+			echo "Stopped before schema version $$v: it changes the browsing history table (tbl_filter_log),"
+			echo "which can take hours on a large table and needs free disk. Run it in screen or tmux with"
+			echo "  make schema ALLOW_SLOW=yes"
+			echo "or see Admin > Upgrade for the command (and contrib/osm-history-rebuild.sh for step 8)."
+			cat "$$steps/$$v.sql"
+			exit 1
+		fi
+		echo "Applying schema version $$v ..."
+		mysql $(DB_NAME) < "$$steps/$$v.sql"
+		mysql $(DB_NAME) -e "UPDATE tbl_config SET value = '$$v' WHERE name = 'dbSchemaVersion';"
+		echo "  schema version $$v applied"
+	done
+	echo "Schema version $$required is up to date."
+
 upgrade: install-files
 	@echo "Code upgraded. Data in $(DATA_DIR) and the database were not touched."
-	echo "If the schema version changed, sign in as an admin and open /?route=Admin\\Upgrade"
+	echo "If the schema version changed, run: make schema"
 
 uninstall:
 	@echo "Uninstalling Open Screen Monitor (keeping $(DATA_DIR) and database) ..."

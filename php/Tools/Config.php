@@ -3,20 +3,54 @@ namespace OSM\Tools;
 
 class Config {
 	private static $config;
+	//the defaults above, before the values saved in tbl_config are laid over them
+	private static $defaults;
+
+	public static function getDefaults(){
+		self::get();
+		return self::$defaults;
+	}
+
 	public static function get($name = null){
 		if (is_null(self::$config)){
 			//Don't modify these values in this script. Use config.json in $dataDir instead.
 			self::$config = [];
 
 			//set system wide version for php scripts
-			self::$config['version']='0.4.1.2';
+			self::$config['version']='0.4.1.3';
 
 			//set the default time chrome will wait between phone home attempst to the upload script
 			self::$config['uploadRefreshTime']=9000;
 
+			//a link shown on the block page, e.g. a form to ask for a site to be reviewed; empty
+			//shows none. {url}, {username} and {reason} in it are replaced with the blocked
+			//page's details (URL encoded), e.g. to prefill a Google Form
+			self::$config['blockPageLink']='';
+			self::$config['blockPageLinkText']='';
+
+			//a REWRITE rule shows the student a notification ("OSM: page rewritten", the rule's
+			//number and comment), at most once per this many seconds per rule; 0 = never
+			self::$config['rewriteNotifyInterval']=600;
+
+			//a TRIGGER rule emails at most once per this many seconds for the same user and rule
+			//(URL and screenscrape triggers alike); matches in between are still logged in the
+			//browsing history. Per rule, so one noisy rule cannot hold back another rule's alert
+			//for the same student. 0 = email every match
+			self::$config['triggerEmailInterval'] = 0;
+
 			//a device running an older extension than the one built with Admin > Build Extension
 			//is asked to update itself, at most once per this many seconds; 0 = never ask
 			self::$config['extensionUpdateCheckInterval'] = 3600;
+
+			//allowed background requests (xmlhttprequest) in the browsing history: "all" (every
+			//request, the full URL), "hosts" (each host once per page load, host only, e.g.
+			//https://docs.google.com/) or "none". They are most of the history (often 80% or
+			//more) and rarely needed. Everything OSM acts on (blocks, rewrites, triggers), and
+			//every page, frame and page-text check, is recorded whatever this says
+			self::$config['historyBackgroundRequests'] = 'all';
+
+			//to record every background request of a user or site for a while (debugging a
+			//site), start a history investigation at Admin > Investigations
 
 			//set the default time chrome will scan the active tab for flagged words
 			self::$config['screenscrapeTime']=20000;
@@ -68,7 +102,6 @@ class Config {
 			//later), then sends with what it has; 0 = send at once with the last screenshot only
 			self::$config['screenscrapeTriggerWait'] = 60;
 			self::$config['screenscrapeTriggerSecondDelay'] = 15;
-			self::$config['screenscrapeWatchUsers'] = [];
 			self::$config['screenscrapeWatchWords'] = 100;
 			self::$config['screenscrapeWatchURLs'] = ['about:','data:','blob:'];
 			self::$config['cacheCleanupOnStartup'] = false;
@@ -84,7 +117,7 @@ class Config {
 			self::$config['oneRosterUserIgnore'] = [];
 			self::$config['apiSecrets'] = [];
 			self::$config['allTeachersGetBypass'] = true;
-			//comma separated list of allowed email domains e.g. example.com,anotherschool.org
+			//comma separated list of allowed email domains e.g. example.com,example.org
 			self::$config['allowedUserDomains'] = '';
 			//email address to receive security alert notifications
 			self::$config['securityAlertEmail'] = '';
@@ -92,6 +125,8 @@ class Config {
 			self::$config['enableSecurityAlerts'] = false;
 			//send security alert email every N mismatch detections
 			self::$config['securityAlertFrequency'] = 10;
+
+			self::$defaults = self::$config;
 
 			//overlay settings from database
 			$query = DB::select('tbl_config');

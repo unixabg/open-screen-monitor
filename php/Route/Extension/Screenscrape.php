@@ -49,6 +49,8 @@ class Screenscrape extends \OSM\Tools\Route {
 		$comment = '';
 		$word = '';
 		$count = 1;
+		//the rule that blocked, for the browsing history (see Tools\FilterLog)
+		$ruleID = 0;
 
 		//go through filter for block actions
 		$filter = \OSM\Tools\Config::getFilter();
@@ -75,6 +77,7 @@ class Screenscrape extends \OSM\Tools\Route {
 			if ($word != ''){
 				$action = $entry['action'];
 				$comment = $entry['comment'];
+				$ruleID = intval($entry['id']);
 				break;
 			}
 		}
@@ -90,6 +93,7 @@ class Screenscrape extends \OSM\Tools\Route {
 					'url' => $data['url'],
 					'username' => $data['email'],
 					'comment' => $comment,
+					'rule' => $ruleID,
 					'deviceID' => $data['deviceID'],
 					'screenscrape' => $word,
 				]),9))),
@@ -113,7 +117,7 @@ class Screenscrape extends \OSM\Tools\Route {
 		$this->watch($data, $rawText);
 
 		//log it
-		\OSM\Tools\DB::insert('tbl_filter_log',[
+		\OSM\Tools\FilterLog::insert([
 			'date' => date('Y-m-d',$now),
 			'time' => date('H:i:s',$now),
 			'ip' => $_SERVER['REMOTE_ADDR'],
@@ -122,6 +126,7 @@ class Screenscrape extends \OSM\Tools\Route {
 			'action' => $action,
 			'type' => '',
 			'url' => substr($data['url'],0,2047),
+			'ruleid' => $ruleID,
 		]);
 
 		//look for email triggers
@@ -147,7 +152,7 @@ class Screenscrape extends \OSM\Tools\Route {
 
 			if ($word != ''){
 				// Log action to log file
-				\OSM\Tools\DB::insert('tbl_filter_log',[
+				\OSM\Tools\FilterLog::insert([
 					'date' => date('Y-m-d',$now),
 					'time' => date('H:i:s',$now),
 					'ip' => $_SERVER['REMOTE_ADDR'],
@@ -156,14 +161,19 @@ class Screenscrape extends \OSM\Tools\Route {
 					'action' => $entry['action'],
 					'type' => substr('trigger word: '.$word,0,63),
 					//which rule fired, shown with the rule's comment in the browsing history
+					//(initiator too, for rows read without ruleid, e.g. restored archives)
 					'initiator' => 'rule:'.$entry['id'],
 					'url' => substr($data['url'],0,2047),
+					'ruleid' => intval($entry['id']),
 				]);
 
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){
 					break;
 				} elseif ($entry['action'] == 'TRIGGER'){
-					$this->triggerEmail($entry['appName'], $data, $post, $word, $now);
+					//still logged above when rate limited; only the email is skipped
+					if (self::triggerEmailAllowed($data['email'], $entry['id'])){
+						$this->triggerEmail($entry['appName'], $data, $post, $word, $now);
+					}
 					break;
 				}
 			}
@@ -249,7 +259,7 @@ class Screenscrape extends \OSM\Tools\Route {
 			$raw .= chunk_split(base64_encode($shot[1]))."\r\n\r\n";
 		}
 		$raw .= "--".$uid."--";
-		mail($email, 'OSM Trigger Alert', $raw, $header);
+		mail($email, self::triggerSubject($data['email']), $raw, $header);
 	}
 
 	//Wait for a screenshot uploaded after $after (a time), until $deadline.
@@ -264,14 +274,15 @@ class Screenscrape extends \OSM\Tools\Route {
 		}
 	}
 
-	//For the users in screenscrapeWatchUsers, keep the first screenscrapeWatchWords words of
-	//the text in a tab whose address is blank-type (screenscrapeWatchURLs, e.g. about:blank),
-	//as a screenscrape.watch entry in the admin log. A cloaked tab shows about:blank while a
-	//site is loaded in a frame inside it; the text includes every frame, so this shows what
-	//is really there. Only for listed users and only for those addresses, nothing else is kept.
+	//For students under a watch investigation (Admin > Investigations), keep the first
+	//screenscrapeWatchWords words of the text in a tab whose address is blank-type
+	//(screenscrapeWatchURLs, e.g. about:blank), as a screenscrape.watch entry in the admin log.
+	//A cloaked tab shows about:blank while a site is loaded in a frame inside it; the text
+	//includes every frame, so this shows what is really there. Only for those students and
+	//only for those addresses; nothing else is kept.
 	private function watch($data, $rawText){
-		$users = array_map('strtolower', array_map('trim', (array)\OSM\Tools\Config::get('screenscrapeWatchUsers')));
-		if (empty($users) || !in_array(strtolower($data['email']), $users)){return;}
+		//a running watch investigation for this student (Admin > Investigations)
+		if (!\OSM\Tools\Investigation::isWatched($data['email'])){return;}
 
 		$blank = false;
 		foreach ((array)\OSM\Tools\Config::get('screenscrapeWatchURLs') as $prefix){

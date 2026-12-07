@@ -6,7 +6,7 @@ class Lab extends \OSM\Tools\Route {
 		$this->requireLogin();
 
 		$labs = $this->labs();
-		if (isset($labs[$_GET['lab']]) && (in_array($_GET['lab'],$this->myLabs()) || $_SESSION['admin'] )) {
+		if (isset($labs[$_GET['lab'] ?? '']) && (in_array($_GET['lab'],$this->myLabs()) || $_SESSION['admin'] )) {
 			$groupID = 'lab{'.$_GET['lab'].'}';
 
 			$_SESSION['groups'][ $groupID ] = [

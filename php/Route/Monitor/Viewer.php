@@ -501,18 +501,33 @@ div.notInGroup {border: 5px solid yellow !important;}
 			echo '<label class="form-check-label" for="filterOption'.$option.'">'.$description.'</label>';
 			echo '</div>';
 		}
-		echo '<div id="divApps"><br /><b>Apps</b>';
 		$apps = \OSM\Tools\DB::select("tbl_filter_entry_group",['fields'=>['filterID'=>$groupID]]);
 		$appNames = [];
 		foreach($apps as $app){
 			$appNames[] = $app['appName'];
 		}
-
-		$rows = \OSM\Tools\DB::selectRaw("select distinct appName from tbl_filter_entry where appName <> '' order by appName");
-		foreach($rows as $row){
-			echo '<br /><input type="checkbox" '.(in_array($row['appName'],$appNames) ? 'checked' : '').' class="apps" name="apps[]" value="'.htmlentities($row['appName']).'" /> '.htmlentities($row['appName']);
+		//apps are the App Name of server filter rules: ALLOW rules make apps a class can allow
+		//(Allow only selected apps mode), blocking rules make things a class can block (either
+		//mode). TRIGGER rules use App Name for an email address, so they are not apps.
+		$appList = function($actions, $class) use ($appNames){
+			$placeholders = [];
+			$bindings = [];
+			foreach ($actions as $i => $action){
+				$placeholders[] = ':a'.$i;
+				$bindings[':a'.$i] = $action;
+			}
+			$html = '';
+			foreach (\OSM\Tools\DB::selectRaw("select distinct appName from tbl_filter_entry where appName <> '' and enabled = 1 and action in (".implode(',',$placeholders).") order by appName", $bindings) as $row){
+				$html .= '<br /><input type="checkbox" '.(in_array($row['appName'],$appNames) ? 'checked' : '').' class="'.$class.'" name="apps[]" value="'.htmlentities($row['appName']).'" /> '.htmlentities($row['appName']);
+			}
+			return $html;
+		};
+		echo '<div id="divApps"><br /><b>Apps</b>'.$appList(['ALLOW'], 'apps').'</div>';
+		$blockApps = $appList(['BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE'], 'blockapps');
+		if ($blockApps != ''){
+			echo '<div id="divBlockApps"><br /><b>Block for this class</b>'.$blockApps.'</div>';
 		}
-		echo '</div><br />';
+		echo '<br />';
 		echo '<div style="text-align:center;">';
 		echo '<div id="filterlistdefaultdeny">';
 		echo '<b>Additional Allowed Sites<br>One per line<br >example: https://www.google.com/</b><br />';

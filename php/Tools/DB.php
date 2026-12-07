@@ -36,6 +36,16 @@ class DB {
 		return self::conn()->rollBack();
 	}
 
+	//whether a table has a column (e.g. one a schema step adds that may not be applied yet)
+	public static function hasColumn($table, $column){
+		static $known = [];
+		$key = $table.'.'.$column;
+		if (!isset($known[$key])){
+			$known[$key] = count(self::selectRaw('SHOW COLUMNS FROM `'.str_replace('`','',$table).'` LIKE '.self::conn()->quote($column))) > 0;
+		}
+		return $known[$key];
+	}
+
 	//id of the row the last insert on this connection created
 	public static function lastInsertId(){
 		return self::conn()->lastInsertId();
@@ -59,6 +69,22 @@ class DB {
 			$bindings[':binding'.$i] = $fields[$key];
 		}
 		$sql = ($replace ? 'REPLACE':'INSERT')." INTO `$table` SET ".implode(', ',$sql);
+		return self::executeQuery($sql,$bindings);
+	}
+
+	//inserts the row, or updates the given fields when a row with the same primary or
+	//unique key exists; unlike replace(), the existing row is updated in place, not
+	//deleted and inserted again
+	public static function upsert($table, $fields){
+		$set = [];
+		$update = [];
+		$bindings = [];
+		foreach(array_keys($fields) as $i => $key){
+			$set[] = '`'.$key.'` = :binding'.$i;
+			$update[] = '`'.$key.'` = VALUES(`'.$key.'`)';
+			$bindings[':binding'.$i] = $fields[$key];
+		}
+		$sql = "INSERT INTO `$table` SET ".implode(', ',$set).' ON DUPLICATE KEY UPDATE '.implode(', ',$update);
 		return self::executeQuery($sql,$bindings);
 	}
 

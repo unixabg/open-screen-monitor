@@ -9,7 +9,7 @@ class Upgrade extends \OSM\Tools\Route {
 	// 1. Increment DB_SCHEMA_VERSION below
 	// 2. Add a new entry to $migrations with the SQL to run
 	// 3. Update setup.sql for fresh installs
-	const DB_SCHEMA_VERSION = 8;
+	const DB_SCHEMA_VERSION = 14;
 
 	private static $migrations = [
 		1 => "INSERT INTO tbl_config (name, value) VALUES ('dbSchemaVersion', '1');",
@@ -26,6 +26,71 @@ class Upgrade extends \OSM\Tools\Route {
 		//older MariaDB refuses this at once without changing anything: use
 		//contrib/osm-history-rebuild.sh instead, which widens the column while it copies.
 		8 => "ALTER TABLE tbl_filter_log MODIFY id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, ALGORITHM=COPY, LOCK=NONE;",
+		//announcements shown on the home page (Admin > Announcements) and who dismissed which.
+		//No backticks: this is shown as a shell command, where they would run as commands
+		9 => "CREATE TABLE IF NOT EXISTS tbl_announcement ("
+			."id int(11) NOT NULL AUTO_INCREMENT, enabled tinyint(1) NOT NULL DEFAULT 1, "
+			."audience varchar(15) NOT NULL DEFAULT 'all', username varchar(255) NOT NULL DEFAULT '', "
+			."message text NOT NULL DEFAULT '', startDate date DEFAULT NULL, endDate date DEFAULT NULL, "
+			."createdBy varchar(63) NOT NULL DEFAULT '', created datetime NOT NULL DEFAULT current_timestamp(), "
+			."PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci; "
+			."CREATE TABLE IF NOT EXISTS tbl_announcement_dismissed ("
+			."announcementid int(11) NOT NULL, username varchar(63) NOT NULL, "
+			."dismissed datetime NOT NULL DEFAULT current_timestamp(), "
+			."PRIMARY KEY (announcementid, username)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
+		//the filter rule that decided each history row (see Tools\FilterLog). INSTANT only
+		//changes the table definition, whatever the table's size (MariaDB 10.3 or later);
+		//where it cannot, MariaDB refuses at once instead of copying the table
+		10 => "ALTER TABLE tbl_filter_log ADD COLUMN IF NOT EXISTS ruleid int(11) DEFAULT NULL, ALGORITHM=INSTANT;",
+		//REWRITE rules: the address a matching request is sent to ($1.. from the rule's regex)
+		11 => "ALTER TABLE tbl_filter_entry ADD COLUMN IF NOT EXISTS rewrite varchar(2083) NOT NULL DEFAULT '';",
+		//keys for the small tables (all quick: these tables hold settings, not history).
+		//tbl_group_config is read on every filtered request. It is read ignoring case, so
+		//its duplicates (also ignoring case) are removed first, keeping the newest row,
+		//which is the one OSM has been using, and a unique key stops new ones.
+		//Lab permissions and class apps get plain indexes: their names are compared
+		//exactly in PHP, so a unique key, which ignores case, could merge two names
+		//that OSM treats as different. Only exact duplicate permissions are removed.
+		12 => "DELETE g1 FROM tbl_group_config g1 JOIN tbl_group_config g2 "
+			."ON g1.groupid = g2.groupid AND g1.name = g2.name AND g1.id < g2.id; "
+			."ALTER TABLE tbl_group_config ADD UNIQUE KEY IF NOT EXISTS uq_group_name (groupid, name); "
+			."DELETE p1 FROM tbl_lab_permission p1 JOIN tbl_lab_permission p2 "
+			."ON BINARY p1.username = BINARY p2.username AND BINARY p1.groupid = BINARY p2.groupid AND p1.id > p2.id; "
+			."ALTER TABLE tbl_lab_permission ADD KEY IF NOT EXISTS idx_username (username); "
+			."ALTER TABLE tbl_filter_entry_group ADD KEY IF NOT EXISTS idx_filterid (filterID); "
+			."ALTER TABLE tbl_oneroster ADD KEY IF NOT EXISTS idx_class_role (class, role), ADD KEY IF NOT EXISTS idx_email_role (email, role); "
+			."ALTER TABLE tbl_log ADD KEY IF NOT EXISTS idx_username (username), ADD KEY IF NOT EXISTS idx_type (type);",
+		//screen-time reports: (date, type, username, time) holds everything the Usage Report
+		//and User Usage Report read, so they no longer look up each row; it replaces
+		//idx_date_time_username, which covered only the Usage Report. Also puts back
+		//idx_deviceid_date where it was dropped. Built online, the site keeps running; on a
+		//large table it takes a while, so make schema asks for ALLOW_SLOW=yes. Each part is
+		//skipped where already done, so after building the indexes by hand this only records
+		//the version
+		13 => "ALTER TABLE tbl_filter_log DROP INDEX IF EXISTS idx_date_time_username, "
+			."ADD INDEX IF NOT EXISTS idx_date_type_user_time (date, type, username, time), "
+			."ADD INDEX IF NOT EXISTS idx_deviceid_date (deviceid, date, username, time), "
+			."ALGORITHM=INPLACE, LOCK=NONE;",
+		//investigations (Admin > Investigations, Tools\Investigation): for a time, every
+		//background request of a user and/or site in the history, or the words of a student's
+		//hidden pages in the activity log. The historyDebug and screenscrapeWatchUsers settings
+		//move here; watched users, which had no end, get 7 days
+		14 => "CREATE TABLE IF NOT EXISTS tbl_investigation ("
+			."id int(11) NOT NULL AUTO_INCREMENT, kind varchar(15) NOT NULL DEFAULT '', "
+			."username varchar(255) NOT NULL DEFAULT '', site varchar(2083) NOT NULL DEFAULT '', "
+			."starts datetime NOT NULL DEFAULT current_timestamp(), ends datetime NOT NULL, "
+			."note varchar(255) NOT NULL DEFAULT '', createdBy varchar(63) NOT NULL DEFAULT '', "
+			."endedBy varchar(63) NOT NULL DEFAULT '', created datetime NOT NULL DEFAULT current_timestamp(), "
+			."PRIMARY KEY (id), KEY idx_ends (ends)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci; "
+			."INSERT INTO tbl_investigation (kind, username, starts, ends, note, createdBy) "
+			."SELECT 'watch', TRIM(j.u), NOW(), NOW() + INTERVAL 7 DAY, 'moved from the screenscrapeWatchUsers setting', 'schema 14' "
+			."FROM tbl_config c, JSON_TABLE(c.value, '\$[*]' COLUMNS (u varchar(255) PATH '\$')) j "
+			."WHERE c.name = 'screenscrapeWatchUsers' AND TRIM(IFNULL(j.u, '')) <> ''; "
+			."INSERT INTO tbl_investigation (kind, username, site, starts, ends, note, createdBy) "
+			."SELECT 'history', TRIM(IFNULL(j.u, '')), TRIM(IFNULL(j.s, '')), NOW(), IFNULL(CAST(j.e AS DATETIME), NOW()), 'moved from the historyDebug setting', 'schema 14' "
+			."FROM tbl_config c, JSON_TABLE(c.value, '\$[*]' COLUMNS (u varchar(255) PATH '\$.user', s varchar(2083) PATH '\$.site', e varchar(40) PATH '\$.until')) j "
+			."WHERE c.name = 'historyDebug' AND (TRIM(IFNULL(j.u, '')) <> '' OR TRIM(IFNULL(j.s, '')) <> ''); "
+			."DELETE FROM tbl_config WHERE name IN ('screenscrapeWatchUsers', 'historyDebug');",
 	];
 
 	public function action(){
@@ -58,7 +123,10 @@ class Upgrade extends \OSM\Tools\Route {
 						.'Alternatively run contrib/osm-history-rebuild.sh, which makes this change while it copies '
 						.'and records schema version 8 when it swaps.</p>';
 				}
-				if (stripos($sql, 'tbl_filter_log') !== false && stripos($sql, 'BIGINT') === false){
+				if (stripos($sql, 'ALGORITHM=INSTANT') !== false){
+					echo '<p>This is instant, however large tbl_filter_log is: it only changes the table definition '
+						.'(MariaDB 10.3 or later). If MariaDB cannot do it instantly it refuses at once, changing nothing.</p>';
+				} elseif (stripos($sql, 'tbl_filter_log') !== false && stripos($sql, 'BIGINT') === false){
 					echo '<p>tbl_filter_log can be very large: this can take a long time and needs free disk space of about '
 						.'a tenth of the table. Run it in screen or tmux so a dropped connection does not stop it.</p>';
 				}

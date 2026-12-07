@@ -36,7 +36,12 @@ if (!isset($_GET['route'])){
 			header('Location: /');
 		}
 		die();
-	} elseif (isset($_GET['non-enterprise-device']) && Tools\Google::checkToken($_SESSION['token']) && $_SESSION['admin']){
+	} elseif (isset($_GET['non-enterprise-device']) && ($_SESSION['validuntil'] ?? 0) < time()){
+		//signed out or the session ran out: sign in, then come back here
+		$_SESSION['loginredirect'] = '/?non-enterprise-device';
+		header('Location: /');
+		die();
+	} elseif (isset($_GET['non-enterprise-device']) && Tools\Google::checkToken($_SESSION['token'] ?? false) && ($_SESSION['admin'] ?? false)){
 		$_SESSION['allowedclients'] = ['non-enterprise-device'=>'Non Enterprise Devices'];
 		$_SESSION['lab'] = 'Non Enterprise Devices';
 		$_SESSION['groups']['non-enterprise-device'] = [

@@ -10,7 +10,7 @@ class Userusagereport extends \OSM\Tools\Route {
 		$maxDays = 30;
 
 		echo '<h1>User Usage Report</h1>';
-		echo '<p><i>Estimated active browsing time per user over a date range, based on page navigation (main_frame) activity within 5-minute windows.</i></p>';
+		echo '<p><i>Estimated active browsing time per user over a date range, based on pages opened (main_frame) and, where screenscrape is on, page-text checks of the tab on screen (every 20 seconds or so), counted in 5-minute windows. A long session in one page (a Google Doc, a video) counts in full where page-text checks run.</i></p>';
 		echo '<p><i>Ranges over 7 days require a username prefix filter. Maximum range is '.$maxDays.' days.</i></p>';
 
 		echo '<form method="post" id="userusageform" onsubmit="this.querySelector(\'input[type=submit]\').disabled=true;this.querySelector(\'input[type=submit]\').value=\'Loading...\';">';
@@ -73,7 +73,7 @@ class Userusagereport extends \OSM\Tools\Route {
 				           COUNT(DISTINCT sec_to_time(FLOOR(time_to_sec(time)/(5*60))*(5*60))) * 5 as daily_minutes
 				    FROM tbl_filter_log
 				    WHERE date BETWEEN :start AND :end
-				    AND type = "main_frame"
+				    AND type IN ("main_frame", "")
 				    AND username LIKE :userprefix
 				    GROUP BY username, date
 				) daily

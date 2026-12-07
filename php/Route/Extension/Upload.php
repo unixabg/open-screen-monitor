@@ -23,8 +23,20 @@ class Upload extends \OSM\Tools\Route {
 			$raw = (string)$_POST['data'];
 			preg_match('/"email":"([^"\\\\]{1,255})"/', $raw, $email);
 			preg_match('/"deviceID":"([^"\\\\]{1,63})"/', $raw, $device);
+			//declared is the request size the browser announced (Content-Length), received what
+			//reached PHP: equal means the browser sent it this way; received smaller means part
+			//was lost between the browser and PHP
+			$received = strlen((string)file_get_contents('php://input'));
 			$this->logThrottled('upload.malformed', $email[1] ?? $_SERVER['REMOTE_ADDR'], [
 				'error' => $error,
+				'cutOff' => substr(rtrim($raw), -1) !== '}',
+				'declared' => intval($_SERVER['CONTENT_LENGTH'] ?? 0),
+				'received' => $received,
+				//who handed the request to the web server; a proxy or web filter in between
+				//usually also adds a Via or X-Forwarded-For header
+				'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+				'via' => substr((string)($_SERVER['HTTP_VIA'] ?? ''), 0, 200),
+				'forwardedFor' => substr((string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''), 0, 200),
 				'bytes' => strlen($raw),
 				'deviceID' => $device[1] ?? '',
 				'start' => substr($raw, 0, 200),

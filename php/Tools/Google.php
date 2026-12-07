@@ -45,7 +45,7 @@ class Google {
 	}
 
 	public static function checkToken($token) {
-		if ($token === false){return false;}
+		if (!is_object($token)){return false;}
 		if (!property_exists($token,'access_token')){return false;}
 
 		$userinfo = file_get_contents('https://www.googleapis.com/oauth2/v1/userinfo',false,stream_context_create([

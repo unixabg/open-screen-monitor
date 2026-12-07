@@ -121,11 +121,19 @@ about what data was transmitted. Server-side tracking is undetectable by this me
 ### osm-backup.sh — configuration backup
 
 Backs up everything an administrator sets up in OSM: filter entries and groups, group
-settings, labs and lab permissions, OneRoster data and `tbl_config` (including
-`dbSchemaVersion`), together with `client_secret.json`, `permissions.tsv` and the
-extension signing key `extension/key.pem` from `osm-data`. The two log tables,
-`tbl_filter_log` and `tbl_log`, are left out because of their size. `db.json` is left
-out because `make install` creates a new one.
+settings, labs and lab permissions, devices, OneRoster data, announcements (and who has
+dismissed them) and `tbl_config` (including `dbSchemaVersion`), together with
+`client_secret.json`, `permissions.tsv` and the extension signing key
+`extension/key.pem` from `osm-data`. Tables a server does not have yet (announcements
+before schema 9) are skipped.
+
+Left out on purpose:
+
+| Left out | Why |
+|---|---|
+| `tbl_filter_log`, `tbl_log` (browsing history, activity log) | Their size; archive the history with `osm-archive.sh` |
+| `tbl_investigation` | Temporary, about particular students, and not needed to rebuild a server |
+| `db.json` | `make install` creates a new one, with a new password |
 
 The signing key matters: Chrome derives the extension ID from it, and the ID is what the
 Google Admin console force-installs. Without the old key a rebuilt server generates a new
@@ -218,7 +226,7 @@ rm -rf /root/osm-restore
 Restore the key **before** building the extension on a new server; a build without it
 creates a new key and a new extension ID. Then sign in as an admin, open Build Extension
 (`/?route=Admin\Buildextension`) and choose **(Re)Build CRX**. The `appid` in
-`https://osm.yourdomain.com/?extfile=xml` should match the extension ID the backup printed
+`https://osm.example.com/?extfile=xml` should match the extension ID the backup printed
 and the one in the Admin console.
 
 The restore replaces those seven tables with the backup's contents; the log tables are
@@ -246,6 +254,9 @@ KEEP_DAYS=60 DRY_RUN=1 ./osm-archive.sh       # list the days that would be arch
 KEEP_DAYS=60 ./osm-archive.sh                 # archive every day older than 60 days
 KEEP_DAYS=60 MAX_DAYS=10 ./osm-archive.sh     # stop after 10 days; run again to continue
 ARCHIVE_DIR=/mnt/nas/osm-history KEEP_DAYS=60 ./osm-archive.sh
+TABLE=tbl_filter_log_old BEFORE=2026-11-26 ./osm-archive.sh
+                                              # after a fresh start (see osm-history-rebuild.sh):
+                                              # every day before that date, from the old table
 ```
 
 Writes, so run it as `root`. It reads the database connection from `osm-data/db.json`
@@ -333,6 +344,9 @@ With cron instead: `30 1 * * * KEEP_DAYS=60 /usr/local/sbin/osm-archive`.
 
 #### Searching and restoring archived history
 
+Archive files keep the ten columns below; the rule that decided each row (`ruleid`, schema 10)
+is not archived, so restored rows show no rule.
+
 The files are plain text once unpacked, so they can be searched where they are:
 
 ```bash
@@ -368,7 +382,8 @@ production-size table.
 Copies the rows of `tbl_filter_log` into a fresh table and swaps the two. Use it when
 MariaDB reports `Index for table 'tbl_filter_log' is corrupt`, when an index build on the
 table keeps failing, or to hand the space of archived history back to the disk. The new
-table has every index of the current schema and takes only the disk its rows need.
+table has every index of the current schema and takes only the disk its rows need. It
+copies the rule numbers too (`ruleid`, schema 10) when the table has them.
 
 It is also the way to **widen the history ids** (schema 8) on any MariaDB version: the new
 table's `id` is `BIGINT UNSIGNED`, and when the site is at schema 6 or 7, `swap` records
@@ -405,12 +420,116 @@ Run it as `root`, inside `screen` or `tmux`.
   shows that many rows fewer.
 - Do not run `osm-archive.sh` while a rebuild is in progress.
 
+#### Starting fresh with recent days
+
+With `KEEP_DAYS=N`, `copy` builds a fresh table holding only today and the N days before
+it. The rest of the history stays in the old table after the swap, to be archived from
+there. Use it when the table is damaged and a full rebuild is more than is needed, or on a
+machine where long index builds go wrong (unreliable memory): the new table gets its
+indexes while it is still empty, and the copied rows fill them as they arrive, so there is
+no big index build.
+
+```bash
+KEEP_DAYS=7 ./osm-history-rebuild.sh copy    # 1. a fresh table with the last 7 days
+./osm-history-rebuild.sh swap                # 2. swap; compares the kept rows; prints step 3
+TABLE=tbl_filter_log_old BEFORE=2026-11-26 ./osm-archive.sh   # 3. archive the older days
+mysql osm -e "SELECT COUNT(*) FROM tbl_filter_log_old o LEFT JOIN tbl_filter_log l ON l.id = o.id WHERE l.id IS NULL"
+mysql osm -e "DROP TABLE tbl_filter_log_old" # 4. once that count is 0
+```
+
+- **Staff see** the kept days plus everything new; older days are only in the archive
+  files. The live table then grows as usual, and the nightly archive trims it to its own
+  `KEEP_DAYS`.
+- **`BEFORE`** is the first kept day, which `swap` prints. It is a fixed date, not a number
+  of days, so the archive never reaches the kept days, which are in both tables until the
+  old one is dropped. `TABLE` accepts only `tbl_filter_log` and `tbl_filter_log_old`.
+- **The nightly archive** of the live table is unaffected. The two runs share a lock, so if
+  they would overlap, the second stops and reports that one is already running.
+- **Before dropping** the old table, the count above confirms every row left in it (the
+  kept days) is also in the live table.
+
 **Status:** tested on a scratch MariaDB 10.11 with about 370,000 rows while a second
 process kept inserting rows as the site does: a copy killed and continued, the index
 build with and without `TMP_DIR`, the swap, a batch that fails and is stepped over, and
 the refusals. After the swap every original row was identical, and every row inserted
-during the run was present exactly once. Not yet run on MariaDB 11.8 or on a damaged or
-production-size table.
+during the run was present exactly once. `KEEP_DAYS` and the old table's archive were
+tested the same way with 14 days of rows: no insert was lost or failed during the copy and
+the swap, the kept rows matched, every archived day matched its file, and every row left in
+the old table was in the live one. On Dec 3, 2026, a `KEEP_DAYS=7` start was run on a
+production table on MariaDB 11.8 (about 204 million rows, with damaged index builds): the
+fresh table passed `CHECK TABLE`.
+
+---
+
+## Example filter rules (`filter-rules/`)
+
+SQL files that add ready-made rules to Admin > Server Filter Lists. Load one as root,
+then open any rule in Server Filter Lists and Save so the filter reloads its rules:
+
+```
+mysql osm < contrib/filter-rules/sample-rules.sql
+mysql osm < contrib/filter-rules/google-search-controls.sql
+```
+
+Each file is safe to run again: a rule is only added when it is not already there, so
+rules already added, or edited since, are left alone. Both need database schema 11 or
+later (`make schema`).
+
+### sample-rules.sql — one example of each kind of rule
+
+Fourteen rules showing what a rule can do. They are added **disabled**, so loading the
+file changes nothing: look them over in Server Filter Lists, then enable or copy the ones
+you want and change the addresses to your own. Addresses use `example.com` for staff,
+`students.example.com` for students, and `example.net` / `example.org` for other sites.
+
+| # | Action | Shows |
+|---|---|---|
+| 1 | ALLOW | Always allow the school's own sites (`simple:` domain and subdomains), at priority 100 |
+| 2 | ALLOW | Staff only (Username `regex:`), at a priority above the YouTube block rules |
+| 3 | BLOCKPAGE | A staff-only site, blocked for student accounts |
+| 4 | BLOCKPAGE | Several sites in one `regex:` rule |
+| 5 | BLOCKNOTIFY | Part of a site, by the start of its address (YouTube Shorts) |
+| 6 | BLOCK | Resource Type `sub_frame` and Initiator: YouTube embedded in one site's pages |
+| 7 | REWRITE | An old address sent to its new home, keeping the path |
+| 8 | ALLOW app | Two rules forming one app for "Allow only selected apps" classes |
+| 9 | BLOCKPAGE app | An option under "Block for this class" |
+| 10 | TRIGGER | Email the tech office when a web proxy site is opened |
+| 11 | TRIGGER | Page text (SCREENSCRAPE): email the counselor about worrying words |
+| 12 | TRIGGER_EXEMPT | No counselor alerts from the health class site |
+| 13 | BLOCKPAGE | Page text: block pages showing gambling words three or more times |
+
+The comments at the top of the file explain the URL, Username and Comment formats.
+
+**Status:** loaded twice into a test database (fourteen rules, all disabled, nothing
+blocked), then enabled and checked against the filter and the page text check: each
+rule matched what it describes and nothing else, the alerts sent one email each, and
+the exemption stopped the counselor alert on the health site.
+
+### google-search-controls.sql — Google Search features per class
+
+Seven rules a teacher can tick for a class under "Block for this class" in the monitor's
+Web Filter. Nothing changes for a class until a teacher ticks one.
+
+| App Name | What it does |
+|---|---|
+| Google AI Mode | REWRITE: sends the search to its plain Web results (`udm=14`) and notifies the student |
+| Google Lens | Block page for `lens.google.com` and the Lens results (`udm=44`, `48`) |
+| Google Images | Block page for the Images tab (`udm=2`, `tbm=isch`) |
+| Google Videos | Block page for the Videos tab (`udm=7`, `vids`, `tbm=vid`) |
+| Google Short Videos | Block page for the Short Videos tab (`udm=39`, `short_vids`) |
+| Google Forums | Block page for the Forums tab (`udm=18`, `forums`) |
+| Google Shopping | Block page for the Shopping tab (`udm=28`, `tbm=shop`) |
+
+- Needs database schema 11 or later for the REWRITE rule: run `make schema` first.
+- Ordinary searches and the plain Web results are not affected. AI Overviews cannot be
+  removed this way: they are part of the ordinary results page.
+- To apply a feature to every student instead, empty its App Name in the rule editor.
+- Google changes these addresses from time to time. If a feature gets past its rule,
+  open it, copy the address, and check its `udm=` or `tbm=` value against the rule.
+
+**Status:** loaded twice into a test database (seven rules, no duplicates) and checked
+against the filter: each feature's address is rewritten or blocked only for a class
+that ticked it, and plain searches and `udm=14` are allowed.
 
 ---
 

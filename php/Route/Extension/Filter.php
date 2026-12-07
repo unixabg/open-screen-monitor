@@ -63,10 +63,15 @@ class Filter extends \OSM\Tools\Route {
 		//this may need to be switched to a cache file like entries below
 		$group = \OSM\Tools\Config::getGroup($data['filterID']);
 
+		//what decided the action, for the browsing history (see Tools\FilterLog)
+		$ruleID = 0;
+		//the rule that matched (REWRITE needs its URL and Rewrite to)
+		$matched = [];
+
 		//first check whitelist
 		$filter = \OSM\Tools\Config::getFilter();
 		foreach($filter['entries'] as $entry){
-			if (!in_array($entry['action'],['ALLOW','BLOCK','BLOCKPAGE','BLOCKNOTIFY'])){continue;}
+			if (!in_array($entry['action'],['ALLOW','BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE'])){continue;}
 
 			if ($entry['resourceType'] == '') {
 				if (!in_array($data['type'],$defaultTypes)){continue;}
@@ -79,15 +84,18 @@ class Filter extends \OSM\Tools\Route {
 			if ($entry['initiator'] != '' && !$this->testString($data['initiator'], $entry['initiator'])){continue;}
 
 			if ($entry['appName'] != ''){
-				//app list is only for defaultdeny
-				if ($group['filtermode'] == 'defaultallow'){continue;}
-				//app isn't enabled for group
+				//an app's rules apply only to groups that turned the app on (the monitor's Web Filter)
 				if (!in_array($data['filterID'], ($filter['apps'][$entry['appName']]??[]))){continue;}
+				//allowing apps only means something when the group allows only selected apps;
+				//blocking apps ("Block for this class") apply in either mode
+				if ($entry['action'] == 'ALLOW' && $group['filtermode'] == 'defaultallow'){continue;}
 			}
 
 			if ($this->testURL($data,$entry['url'])){
 				$action = $entry['action'];
 				$comment = $entry['comment'];
+				$ruleID = intval($entry['id']);
+				$matched = $entry;
 				break;
 			}
 		}
@@ -108,6 +116,39 @@ class Filter extends \OSM\Tools\Route {
 				} else {
 					$action = ($found ? 'BLOCKPAGE' : 'ALLOW');
 				}
+				//on the group's list decides it; off the list is the group's default
+				if ($found){$ruleID = \OSM\Tools\FilterLog::GROUP_LIST;}
+			}
+		}
+
+		//REWRITE: send the request to the rule's Rewrite to address, made from the request's
+		//address with the rule's regex ($1, $2.. are its groups). See rewriteURL.
+		if ($action == 'REWRITE'){
+			$newURL = self::rewriteURL($data['url'], $matched['url'] ?? '', $matched['rewrite'] ?? '');
+			if ($newURL === null){
+				$action = 'ALLOW';
+			} else {
+				$toReturn['commands'][] = ['action'=>'BLOCKPAGE','data'=>$newURL];
+				$toReturn['return']['cancel'] = true;
+
+				//tell the student, at most once per rewriteNotifyInterval seconds per rule, so
+				//a page that is rewritten again and again does not stack up notifications
+				$interval = intval(\OSM\Tools\Config::get('rewriteNotifyInterval'));
+				$session = \OSM\Tools\ExtensionData::sessionKey($data['sessionID'], $data['deviceID'], $data['email']);
+				$key = 'rewritenotify/'.$session.'-'.$ruleID;
+				if ($interval > 0 && $session != '' && \OSM\Tools\TempDB::get($key) === null){
+					\OSM\Tools\TempDB::set($key, '1', $interval);
+					$message = 'Rule #'.$ruleID.' rewrote this page.';
+					$ruleComment = trim($matched['comment'] ?? '');
+					if ($ruleComment != ''){$message .= ' '.$ruleComment;}
+					$toReturn['commands'][] = ['action'=>'NOTIFY','data'=>[
+						'requireInteraction'=>false,
+						'type'=>'basic',
+						'iconUrl'=>'icon.png',
+						'title'=>'OSM: page rewritten',
+						'message'=>self::shorten($message, 250),
+					]];
+				}
 			}
 		}
 
@@ -124,6 +165,7 @@ class Filter extends \OSM\Tools\Route {
 					'type' => $data['type'],
 					'username' => $data['email'],
 					'comment' => $comment,
+					'rule' => $ruleID,
 					'deviceID' => $data['deviceID'],
 					'filterID' => $data['filterID'],
 				]),9))),
@@ -144,18 +186,23 @@ class Filter extends \OSM\Tools\Route {
 		//send it back
 		$this->sendAndClose(json_encode($toReturn));
 
-		//log it
-		\OSM\Tools\DB::insert('tbl_filter_log',[
-			'date' => date('Y-m-d',$now),
-			'time' => date('H:i:s',$now),
-			'ip' => $_SERVER['REMOTE_ADDR'],
-			'username' => $data['email'],
-			'deviceid' => $data['deviceID'],
-			'action' => $action,
-			'type' => $data['type'],
-			'url' => substr($data['url'],0,2047),
-			'initiator' => substr($data['initiator'],0,1023),
-		]);
+		//log it; allowed background requests as historyBackgroundRequests says
+		\OSM\Tools\FilterLog::notePageLoad($data);
+		$historyURL = \OSM\Tools\FilterLog::historyURL($data, $action, $this->underInvestigation($data));
+		if ($historyURL !== null){
+			\OSM\Tools\FilterLog::insert([
+				'date' => date('Y-m-d',$now),
+				'time' => date('H:i:s',$now),
+				'ip' => $_SERVER['REMOTE_ADDR'],
+				'username' => $data['email'],
+				'deviceid' => $data['deviceID'],
+				'action' => $action,
+				'type' => $data['type'],
+				'url' => $historyURL,
+				'initiator' => substr($data['initiator'],0,1023),
+				'ruleid' => $ruleID,
+			]);
+		}
 
 		//look for email triggers
 		$defaultTypes = \OSM\Tools\Config::get('filterviaserverDefaultTriggerTypes');
@@ -168,13 +215,13 @@ class Filter extends \OSM\Tools\Route {
 				if ($entry['resourceType'] != $data['type']){continue;}
 			}
 
-			if (!in_array($entry['username'],['',$data['email']])){continue;}
+			if ($entry['username'] != '' && !$this->testString($data['email'], $entry['username'])){continue;}
 
 			if ($entry['initiator'] != '' && !$this->testString($data['initiator'], $entry['initiator'])){continue;}
 
 			if ($this->testURL($data,$entry['url'])){
 				// Log action to log file
-				\OSM\Tools\DB::insert('tbl_filter_log',[
+				\OSM\Tools\FilterLog::insert([
 					'date' => date('Y-m-d',$now),
 					'time' => date('H:i:s',$now),
 					'ip' => $_SERVER['REMOTE_ADDR'],
@@ -183,13 +230,15 @@ class Filter extends \OSM\Tools\Route {
 					'action' => $entry['action'],
 					'type' => substr('trigger word: '.$entry['url'],0,63),
 					//which rule fired, shown with the rule's comment in the browsing history
+					//(initiator too, for rows read without ruleid, e.g. restored archives)
 					'initiator' => 'rule:'.$entry['id'],
 					'url' => substr($data['url'],0,2047),
+					'ruleid' => intval($entry['id']),
 				]);
 
 				if ($entry['action'] == 'TRIGGER_EXEMPT'){
 					break;
-				} elseif ($entry['action'] == 'TRIGGER'){
+				} elseif ($entry['action'] == 'TRIGGER' && self::triggerEmailAllowed($data['email'], $entry['id'])){
 					$email = $entry['appName'];
 
 					$uid = md5(uniqid(time()));
@@ -216,9 +265,42 @@ class Filter extends \OSM\Tools\Route {
 						$raw .= chunk_split(base64_encode($screenshot))."\r\n\r\n";
 					}
 					$raw .= "--".$uid."--";
-					mail($email, 'OSM Trigger Alert', $raw, $header);
+					mail($email, self::triggerSubject($data['email']), $raw, $header);
 				}
 			}
 		}
 	}
+
+	//The address a REWRITE rule sends $url to: the rule's regex (its URL, which must start
+	//with regex:) applied to $url with $rewrite as the replacement, so $1, $2.. are the
+	//regex's groups, e.g. URL regex:^https://old\.example\.com/(.*) with Rewrite to
+	//https://new.example.com/$1. Null, so the request is allowed unchanged, when the result
+	//is not an http(s) address, is the same address, or would match the rule again (which
+	//would send the tab round in a loop), or when the rule is not a usable regex rewrite.
+	public static function rewriteURL($url, $pattern, $rewrite){
+		if (substr($pattern,0,6) != 'regex:' || trim($rewrite) == ''){return null;}
+		$regex = '/'.str_replace('/','\/',substr($pattern,6)).'/';
+		try {
+			$new = preg_replace($regex, $rewrite, $url, 1);
+			if (!is_string($new) || $new === $url || !preg_match('#^https?://[^\s/]+#i', $new)){return null;}
+			if (preg_match($regex, $new)){return null;}
+		} catch (\Throwable $e){
+			return null;
+		}
+		return $new;
+	}
+
+	//a running history investigation (Admin > Investigations) for this request's user and site
+	private function underInvestigation($data){
+		foreach(\OSM\Tools\Investigation::running('history') as $entry){
+			$user = $entry['username'];
+			$site = $entry['site'];
+			if ($user === '' && $site === ''){continue;}
+			if ($user !== '' && strcasecmp($user, (string)($data['email'] ?? '')) != 0){continue;}
+			if ($site !== '' && !$this->testURL($data, $site)){continue;}
+			return true;
+		}
+		return false;
+	}
+
 }

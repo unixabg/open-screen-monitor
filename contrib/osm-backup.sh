@@ -7,8 +7,12 @@
 #   KEEP_DAYS=90 ./osm-backup.sh             # keep backups for 90 days (default 30)
 #
 # Each backup is one .tar.gz holding:
-#   osm.sql              every table except the two logs (tbl_filter_log, tbl_log),
-#                        including dbSchemaVersion in tbl_config
+#   osm.sql              the setup an administrator builds up (TABLES below): settings
+#                        (with dbSchemaVersion), filter rules and their groups, group
+#                        settings, labs and permissions, devices, OneRoster data and
+#                        announcements. Left out on purpose: the two logs (tbl_filter_log,
+#                        tbl_log; their size) and investigations (tbl_investigation;
+#                        temporary, about particular students, not needed to rebuild)
 #   client_secret.json   Google OAuth client, needed to sign in on a rebuilt server
 #   permissions.tsv      if present
 #   extension/key.pem    the extension signing key; Chrome derives the extension ID from
@@ -26,7 +30,8 @@ DATA_DIR="${DATA_DIR:-/var/www/osm-data}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/osm}"
 KEEP_DAYS="${KEEP_DAYS:-30}"
 TABLES="tbl_config tbl_filter_entry tbl_filter_entry_group tbl_group_config
-	tbl_lab_device tbl_lab_permission tbl_oneroster"
+	tbl_lab_device tbl_lab_permission tbl_oneroster
+	tbl_announcement tbl_announcement_dismissed"
 
 fail(){ echo "osm-backup: ERROR: $*" >&2; exit 1; }
 
@@ -55,11 +60,21 @@ OUT="$BACKUP_DIR/osm_backup_$STAMP.tar.gz"
 WORK=$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")
 trap 'rm -rf "$WORK" "$WORK.tar.gz"' EXIT
 
+# only the tables this server has: a server not yet at schema 9 has no announcements
+EXISTING=$(MYSQL_PWD="$DB_PASS" mysql -h "${DB_HOST:-localhost}" -u "$DB_USER" -N -B "$DB_NAME" \
+	-e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()") \
+	|| fail "could not list the database's tables"
+DUMP=""
+for t in $TABLES; do
+	if grep -qx "$t" <<< "$EXISTING"; then DUMP="$DUMP $t"; fi
+done
+[ -n "$DUMP" ] || fail "none of the tables to back up exist in $DB_NAME"
+
 # MYSQL_PWD keeps the password off the command line (ps); --single-transaction gives a
 # consistent snapshot of the InnoDB tables without locking out the running site
 # shellcheck disable=SC2086
 MYSQL_PWD="$DB_PASS" mysqldump --single-transaction -h "${DB_HOST:-localhost}" -u "$DB_USER" \
-	"$DB_NAME" $TABLES > "$WORK/osm.sql" \
+	"$DB_NAME" $DUMP > "$WORK/osm.sql" \
 	|| fail "mysqldump failed; previous backups were not touched"
 tail -n 1 "$WORK/osm.sql" | grep -q '^-- Dump completed' || fail "dump is incomplete"
 

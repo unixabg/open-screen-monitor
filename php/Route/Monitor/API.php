@@ -251,15 +251,16 @@ class API extends \OSM\Tools\Route {
 			\OSM\Tools\DB::beginTransaction();
 
 			\OSM\Tools\DB::delete('tbl_filter_entry_group',['fields'=>['filterID'=>$groupID]]);
-			$apps = $_POST['apps'] ?? [];
+			//an app with both allowing and blocking rules is listed twice in the Web Filter
+			$apps = array_values(array_unique(array_filter((array)($_POST['apps'] ?? []), 'is_string')));
 			foreach($apps as $app){
 				\OSM\Tools\DB::insert('tbl_filter_entry_group',['filterID'=>$groupID,'appName'=>$app]);
 			}
 
-			\OSM\Tools\DB::updateInsert('tbl_group_config',['groupid'=>$groupID,'name'=>'filtermode'],['value'=>$filtermode]);
-			\OSM\Tools\DB::updateInsert('tbl_group_config',['groupid'=>$groupID,'name'=>'filterlist-defaultdeny'],['value'=>$defaultdeny]);
-			\OSM\Tools\DB::updateInsert('tbl_group_config',['groupid'=>$groupID,'name'=>'filterlist-defaultallow'],['value'=>$defaultallow]);
-			\OSM\Tools\DB::updateInsert('tbl_group_config',['groupid'=>$groupID,'name'=>'lastUpdated'],['value'=>time()]);
+			\OSM\Tools\DB::upsert('tbl_group_config',['groupid'=>$groupID,'name'=>'filtermode','value'=>$filtermode]);
+			\OSM\Tools\DB::upsert('tbl_group_config',['groupid'=>$groupID,'name'=>'filterlist-defaultdeny','value'=>$defaultdeny]);
+			\OSM\Tools\DB::upsert('tbl_group_config',['groupid'=>$groupID,'name'=>'filterlist-defaultallow','value'=>$defaultallow]);
+			\OSM\Tools\DB::upsert('tbl_group_config',['groupid'=>$groupID,'name'=>'lastUpdated','value'=>time()]);
 
 			\OSM\Tools\Log::add('monitor.filter',$groupID,[
 				'filtermode'=>$filtermode,

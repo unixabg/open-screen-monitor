@@ -18,8 +18,8 @@
 - Configure the chrome-extension for your deployment (FIXME)
 - Install the server side PHP (see Example Setup below, `make install`)
 - Make the data directory **Attention - DO NOT make this folder a public access folder from the web!**
- - The defaults will attempt to add osm to your domain name. So something like osm.yourdomain.com .
-   - https://osm.yourdomain.com/ is the default location for the osm php files
+ - The defaults will attempt to add osm to your domain name. So something like osm.example.com .
+   - https://osm.example.com/ is the default location for the osm php files
    - ../osm-data is the default data location relative to the default osm php files
 - Configure OAuth access to your Organizational Unit of your domain
  - Go to  https://console.developers.google.com/
@@ -42,12 +42,12 @@ the policy URL **must** point to the update manifest XML, not directly to the CR
 
 **Correct:**
 ```
-inheliheabkbamkaddmmebjmphdmlmbe;https://osm.yourdomain.com/?extfile=xml
+inheliheabkbamkaddmmebjmphdmlmbe;https://osm.example.com/?extfile=xml
 ```
 
 **Incorrect:**
 ```
-inheliheabkbamkaddmmebjmphdmlmbe;https://osm.yourdomain.com/?extfile=crx
+inheliheabkbamkaddmmebjmphdmlmbe;https://osm.example.com/?extfile=crx
 ```
 
 Chrome uses the XML manifest to check the current version and locate the CRX download URL.
@@ -57,7 +57,7 @@ since they reinstall fresh on every login, masking the issue.
 
 ### Other notes (ymmv)
 - If using mode user on pristine install, you will need to create a permissions.tsv in the osm-data folder.
-  - Create an entry for your admin user something like: username@yourdomain.com<TAB>admin
+  - Create an entry for your admin user something like: username@example.com<TAB>admin
   - Remember to make set the permissions correct on the file.
 - Self Signed Certificate
  - **Note: Officially Signed Certificates are recommended for safety and security**
@@ -86,12 +86,24 @@ FIXME
 Configuration is managed through the Config Editor at `/?route=Admin\Config`. Values are stored
 in `tbl_config` and override the defaults defined in `php/Tools/Config.php`.
 
+Each setting shows a line of help, its default, and a link to this table. Values are JSON
+(text in double quotes, numbers and `true`/`false` bare, lists in `[ ]`). A save is checked
+first: invalid JSON, the wrong kind of value, a negative number or an unknown choice lists
+the problem and saves nothing. Only changed settings are saved, so the rest keep following
+the defaults when a later version of OSM changes them. A changed setting can be put back to
+its default, and one button clears every saved value that is the same as its default.
+Each save is recorded in the activity log as `config.change`, by setting name only.
+
 Key configuration options:
 
 | Key | Default | Description |
 |---|---|---|
-| `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,anotherschool.org` |
-| `uploadDeniedLogInterval` | `3600` | A refused check-in is logged at most once per this many seconds for the same user and device (`0` logs every attempt): `upload.denied` (refused by `allowedUserDomains`; with the reason, device, extension version and browser) and `upload.malformed` (unreadable data; with the error, size and the start and end of the data) |
+| `allowedUserDomains` | _(empty)_ | Comma-separated list of permitted email domains for extension uploads. Empty accepts all. Example: `example.com,example.org` |
+| `blockPageLink` | _(empty)_ | A link shown on the block page, e.g. a form to ask for a site to be reviewed. `{url}`, `{username}` and `{reason}` are replaced with the blocked page's details (URL encoded), so a Google Form can be prefilled. Must start with `http://` or `https://`; empty shows no link |
+| `blockPageLinkText` | _(empty)_ | The text of that link. With no `blockPageLink`, it is shown on the block page as a plain message instead, e.g. `Please notify your instructor if this block needs to be reviewed.` |
+| `rewriteNotifyInterval` | `600` | A REWRITE rule shows the student a Chrome notification, "OSM: page rewritten" with the rule's number and comment, at most once per this many seconds per rule; `0` shows none |
+| `uploadDeniedLogInterval` | `3600` | A refused check-in is logged at most once per this many seconds for the same user and device (`0` logs every attempt): `upload.denied` (refused by `allowedUserDomains`; with the reason, device, extension version and browser) and `upload.malformed` (unreadable data; with the error, whether it was cut off, the size the browser declared and the size that arrived, the connecting IP and any `Via` / `X-Forwarded-For` proxy headers, and the start and end of the data) |
+| `triggerEmailInterval` | `0` | A TRIGGER rule emails at most once per this many seconds for the same user and rule (URL and screenscrape triggers alike); matches in between are still in the browsing history. `0` emails every match |
 | `enableGoogleClassroom` | `false` | Enable Google Classroom integration on the index page |
 | `enableOneRoster` | `false` | Enable OneRoster roster sync and class monitoring |
 | `enableLab` | `true` | Enable device lab monitoring |
@@ -108,15 +120,79 @@ Key configuration options:
 | `cacheClearPendingTimeout` | `604800` | How long a clear from Clear User Cache waits for an offline user to check in (default 7 days) |
 | `filterViaServer` | `false` | Enable server-side URL filtering |
 | `filterLogQueryTimeout` | `120` | Browsing history searches are stopped after this many seconds, with a message to narrow the search, instead of running on in the database after the page has given up |
+| `historyBackgroundRequests` | `"all"` | How allowed background requests (`xmlhttprequest`), usually most of the browsing history, are recorded: `"all"` (every request, full URL), `"hosts"` (each host once per page load, host only, e.g. `https://docs.google.com/`) or `"none"`. Blocks, rewrites and triggers are always recorded, as are pages, frames and page-text checks. See [Browsing history volume](#browsing-history-volume) |
 | `filterLogWarnDays` | `90` | Admins see the size of the browsing history on the home page, with a reminder when it goes back more than this many days; `0` turns the reminder off. Old history is moved out of the database with `contrib/osm-archive.sh` (see `contrib/README.md`) |
 | `screenscrapeTriggerWait` | `60` | Seconds a screenscrape TRIGGER email waits for screenshots taken after the trigger before it is sent. The email carries up to three: the last one before the trigger, the first one after it, and one `screenscrapeTriggerSecondDelay` seconds later. Whatever has arrived by then is sent; `0` sends at once with the last screenshot only |
 | `screenscrapeTriggerSecondDelay` | `15` | Seconds after the first post-trigger screenshot to take the second one |
-| `screenscrapeWatchUsers` | `[]` | Users whose page text in blank-type tabs is kept, e.g. `["student@example.com"]`. A cloaked tab shows `about:blank` while a site (often a game or proxy) is loaded in a frame inside it; screenscrape reads every frame, so this shows what the tab really contains. Each new page is logged once an hour as `screenscrape.watch` in the admin log. Requires screenscrape for the user's group. List only students under investigation and remove them afterwards. |
-| `screenscrapeWatchWords` | `100` | How many words of the page text `screenscrapeWatchUsers` keeps |
-| `screenscrapeWatchURLs` | `["about:","data:","blob:"]` | Tab addresses (prefixes) treated as blank-type for `screenscrapeWatchUsers`; ordinary websites are never kept |
+| `screenscrapeWatchWords` | `100` | How many words of a hidden page a watch [investigation](#investigations) keeps |
+| `screenscrapeWatchURLs` | `["about:","data:","blob:"]` | Tab addresses (prefixes) a watch [investigation](#investigations) treats as hidden pages; ordinary websites are never kept |
 | `sessionTimeout` | `28800` | Web session timeout in seconds (default 8 hours) |
 | `bypassTimeout` | `28800` | Bypass group timeout in seconds (default 8 hours) |
 | `userGroupTimeout` | `28800` | User group session timeout in seconds (default 8 hours) |
+
+#### Browsing history volume
+
+Every filtered request is recorded in the browsing history, and most of them are background
+requests a page makes while it is open (Google Docs saving, a video loading the next one).
+On one district's school day they were 84% of about 5.6 million rows; pages opened were 5%,
+and blocks 0.2%. `historyBackgroundRequests` decides how much of that is kept. In the Config
+Editor each value is JSON, so strings keep their quotes:
+
+| Setting | Value | Effect |
+|---|---|---|
+| `historyBackgroundRequests` | `"all"` | Every background request, full URL (the default) |
+| | `"hosts"` | Each background host once per page load, host only: shows which services a page used, without the volume or the typed text request URLs often carry |
+| | `"none"` | No allowed background requests |
+
+Blocks, rewrites and triggers are always recorded, of every type, as are pages, frames and
+page-text checks (rows with no type, shown as `page text`: the time and URL of the tab on
+screen, never its text). The User Usage Report counts pages opened and page-text checks, so
+switching background requests to `"hosts"` or `"none"` does not change screen time, and the
+Usage Report (students active per 5 minutes) becomes more accurate, since pages keep making
+background requests while a student is idle.
+
+To record every background request of one student or one site for a while, for example while
+a site misbehaves for someone, start a history [investigation](#investigations).
+
+#### Investigations
+
+**Admin > Investigations** starts a temporary, closer look at one student or one site. Each
+runs until its end (an hour, the rest of the day, a day, a week, or a set time, at most 90
+days) and then stops by itself. It can be ended early or given a new end.
+
+| Kind | What it does | Its results |
+|---|---|---|
+| Record every background request | Every background request of the user and/or site goes into the browsing history with its full address, whatever `historyBackgroundRequests` says. The site takes a rule's URL patterns (`simple:instructure.com`, `regex:…`) | **View results** opens the History page searched for the user and site, from the start date (up to 14 days), with Show Advanced on. A `regex:` site cannot be passed to that search, so only the user is searched; with no user, search the History page by hand |
+| Keep the words of hidden pages | For one student, the first `screenscrapeWatchWords` words of pages without a real address (`screenscrapeWatchURLs`: `about:blank` and the like, where a game or proxy is often hidden). Needs page-text checks (screenscrape) on for the student | **View results** lists that student's entries from the investigation's start to its end: time, address, device and words. They are also in Admin > View Log, type `screenscrape.watch`, Target ID the student's email (admins only) |
+
+Where everything is kept:
+
+| What | Where | Where you see it |
+|---|---|---|
+| The investigations themselves (who, what, start, end, note, who started and ended it) | `tbl_investigation` (schema 14) | Admin > Investigations |
+| Who started, ended or extended one (`investigation.start`, `.end`, `.extend`; Target ID is the investigation's number) | `tbl_log` | Admin > View Log |
+| Results of a hidden-pages watch (`screenscrape.watch`) | `tbl_log` | View results, or Admin > View Log |
+| Results of a background-request investigation | `tbl_filter_log` | View results, or the History page |
+
+In View Log, type `investigation.%` in the Type box to see every start, end and extend; the
+search matches exactly what is typed, so `%` is needed.
+
+Ended investigations stay as a record; remove old ones by hand, for example:
+
+```sql
+DELETE FROM tbl_investigation WHERE ends < NOW() - INTERVAL 12 MONTH;
+```
+
+The results are kept, and removed, with the rest of their table: the browsing history by the
+archive, the activity log by hand. To remove every hidden-pages entry, for example ones kept
+before investigations existed:
+
+```sql
+DELETE FROM tbl_log WHERE type = 'screenscrape.watch';
+```
+
+Schema 14 moves any `historyDebug` and `screenscrapeWatchUsers` settings from earlier versions
+into investigations; the watched users, which had no end, get 7 days.
 
 > **Note:** `debug` defaults to `true` which is useful during initial setup to verify the extension is communicating correctly. Check `osm-data/clients/debug-in/` to inspect incoming data. **Disable debug mode before going to production** as it writes full request data including screenshots to disk.
 
@@ -136,6 +212,20 @@ Enter email addresses, or tick students when OneRoster is enabled.
 
 Clearing cookies signs users out of most websites. No extension update is needed: the
 extension already supports the command.
+
+### Announcements
+
+Admins can post announcements at Admin Tools ▸ **Announcements** (`/?route=Admin\Announcements`).
+They are shown at the top of the home page, newest first, until each user dismisses them.
+
+- **Show to:** everyone who signs in to OSM, or admins only. **Usernames** narrows it further
+  with the syntax of a filter rule's Username: an exact email or `regex:pattern`.
+- **Dates** (optional): shown from the start date through the end date.
+- Messages are plain text; web addresses become links. A dismissal is remembered per user, on
+  every device. Editing an announcement can show it again to users who dismissed it.
+- Changes are logged (`announcement.add`, `.edit`, `.delete`, `.enable`, `.disable`).
+
+Needs database schema 9 (Admin ▸ Upgrade).
 
 ### Server-Side URL Filtering
 
@@ -201,6 +291,7 @@ the default filter types configured in `filterviaserverDefaultFilterTypes` (typi
 | `main_frame` | Top-level page navigations — typing a URL, clicking a link | Most blocking rules |
 | `sub_frame` | Iframes and embedded frames within a page | Blocking embedded content |
 | `xmlhttprequest` | Background API and AJAX calls | Blocking data exfiltration |
+| `websocket` | WebSocket connections (`ws://`, `wss://`); needs `websocket` in `filterResourceTypes` | [Detecting browser Linux, VMs and web proxies](#detecting-browser-linux-vms-and-web-proxies) |
 | `script` | JavaScript files loaded by pages | Advanced content blocking |
 | `image` | Image files | Rarely needed |
 | `media` | Audio and video files | Blocking media streaming |
@@ -264,6 +355,17 @@ Then enable `math-tools` for the relevant classroom groups. Students in those gr
 can access Khan Academy, Desmos, and Wolfram Alpha — and nothing else if the group
 is in `defaultdeny` mode.
 
+**Blocks a class can turn on:** BLOCK, BLOCKPAGE and BLOCKNOTIFY rules with an `App Name` are
+listed in the Web Filter under **Block for this class**, in either mode. Nothing is blocked
+until a teacher ticks one for their class, and then only for that class:
+```
+Action: BLOCKPAGE | URL: regex:(?i)^https://www\.google\.[a-z.]+/search\?([^#]*&)?udm=50(&|#|$) | App Name: Google AI Mode
+```
+For a rule with an App Name, **Enabled** means *offered to teachers*: disabling it withdraws
+it from every class (their choices are kept for when it is enabled again). Leave App Name
+empty to apply a rule to everyone instead. The rule list's **Applies to** column shows
+which kind each rule is and how many classes are using each app.
+
 #### Common Rule Examples
 
 **Block a site for all users:**
@@ -301,11 +403,100 @@ Resource Type: SCREENSCRAPE | Action: TRIGGER | Initiator: 1,badword|otherword |
 Resource Type: SCREENSCRAPE | Action: BLOCKPAGE | Initiator: 3,badword
 ```
 
+**Send requests to another address (REWRITE, schema 11):**
+```
+URL: regex:^https://old\.example\.com/(.*) | Action: REWRITE | Rewrite to: https://new.example.com/$1
+```
+_(The URL must be a `regex:` pattern; Rewrite to is the new address, with `$1`, `$2`.. for the
+pattern's groups. The request is allowed unchanged when the result is not an http(s) address,
+is the same address, or would match the rule again. With an App Name, teachers can turn it on
+for a class. The rule list shows `URL → Rewrite to`. The student gets a notification naming the
+rule, with its comment, at most once per `rewriteNotifyInterval` seconds.)_
+
+**Send Google AI Mode to Google's plain Web results instead of blocking it:**
+```
+URL: regex:(?i)^(https://www\.google\.[a-z.]+/search\?(?:[^#]*&)?)udm=50(&|#|$) | Action: REWRITE | Rewrite to: ${1}udm=14$2 | Resource Type: main_frame
+```
+_(`udm=14` is Google's links-only view, without AI Overview or AI Mode; the search terms and
+other parameters, e.g. `safe=active`, are kept.)_
+
 **Suppress a trigger for a specific safe URL (evaluated before the TRIGGER rule):**
 ```
 URL: https://safepage.com | Action: TRIGGER_EXEMPT | Priority: 20
 ```
 _(TRIGGER rule at Priority: 10 — TRIGGER_EXEMPT fires first since 20 > 10)_
+
+#### Detecting browser Linux, VMs and web proxies
+
+Some sites run a whole computer inside a tab: an emulator compiled to WebAssembly boots Linux
+(for example linuxontab.com, copy.sh/v86, webvm.io, bellard.org/jslinux). Its traffic goes
+over a WebSocket to a relay server (the WISP protocol and similar), so OSM sees only the
+connection to the relay, not the sites reached through it. A text browser such as `lynx`, or
+`curl`, inside it reaches pages no rule checks. Web proxy sites (Ultraviolet, Scramjet) use the
+same relays. The source of these tools is public and new copies appear on new domains, so the
+rules below look for what they have in common instead of naming each site.
+
+**Setup**
+
+- Add `websocket` to `filterResourceTypes` in the Config Editor, for example
+  `["main_frame","sub_frame","xmlhttprequest","websocket","trigger_exempt"]`. Pages open
+  few WebSockets, so this adds little load. Allowed WebSocket connections are recorded in the
+  browsing history with their full URL, as pages are; `historyBackgroundRequests` does not
+  apply to them.
+- Give each rule its Resource Type: a blank Resource Type covers only
+  `filterviaserverDefaultFilterTypes` and `filterviaserverDefaultTriggerTypes`.
+- Use `regex:` for `ws://` and `wss://` addresses: `simple:` matches only `http(s)://`.
+- Write `/` in a regex as is: OSM escapes it, so `\/` breaks the pattern.
+- One page load makes many matching requests (an emulator downloads its files in pieces), so
+  set `triggerEmailInterval` (for example `600`) to get one email per student and rule.
+- Start the rules as TRIGGER, read the browsing history for false alarms, then change the
+  rules that only catch what you meant to BLOCKPAGE.
+
+**Rules** (replace `admin@example.com` with the address for the alerts)
+
+The relay connection; the WISP, bare-server, epoxy and libcurl.js transports usually sit at a
+path of that name:
+```
+URL: regex:(?i)^wss?://[^/]+/(?:[^?#]*/)?(?:wisp|bare|epoxy|libcurl)(?:/|\?|#|$) | Resource Type: websocket | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+Relays whose host name gives them away (this one matches `wss://linuxontab-tunnel.fly.dev/`):
+```
+URL: regex:(?i)^wss?://[^/]*(?:tunnel|relay|wisp|bare|proxy)[^/]*/ | Resource Type: websocket | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+The emulator's files, fetched by the page: the v86 engine, its BIOS files, and a disk image.
+The disk image rule also matches a class downloading an ISO, so it has a lower priority:
+```
+URL: regex:(?i)^https?://[^?#]*/(?:libv86|v86)(?:[._-][a-z0-9]+)*\.(?:wasm|js)(?:[?#]|$) | Resource Type: xmlhttprequest | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+URL: regex:(?i)^https?://[^?#]*/(?:seabios|vgabios|bochs-bios)[^/?#]*\.bin(?:[?#]|$) | Resource Type: xmlhttprequest | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+URL: regex:(?i)^https?://[^?#]*/[^/?#]+\.(?:iso|img|qcow2|vhd)(?:[?#]|$) | Resource Type: xmlhttprequest | Action: TRIGGER | App Name: admin@example.com | Priority: 5
+```
+Web proxy pages (Ultraviolet and Scramjet put the proxied address after `/service/`):
+```
+URL: regex:(?i)^https?://[^/]+/(?:[^?#]*/)?(?:uv|scram|scramjet)/service/ | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+Known sites, a candidate for BLOCKPAGE:
+```
+URL: regex:(?i)^https?://(?:[a-z0-9-]+\.)*(?:linuxontab\.com|webvm\.io|copy\.sh/v86|bellard\.org/jslinux)(?:[/?#:]|$) | Action: TRIGGER | App Name: admin@example.com | Priority: 10
+```
+Boot and login text on the page (needs `screenscrape`). A terminal drawn on a canvas has no
+page text, so this rule can miss what the network rules above catch:
+```
+Resource Type: SCREENSCRAPE | Action: TRIGGER | Initiator: 1,localhost login:|welcome to alpine|apk add|linux version 6.|seabios | App Name: admin@example.com
+```
+Teachers who use these tools on purpose, evaluated first. A blank Resource Type does not cover
+`websocket` or `xmlhttprequest`, so add one rule per Resource Type:
+```
+Action: TRIGGER_EXEMPT | Username: regex:^(teacher1|teacher2)@example\.com$ | Priority: 20
+Action: TRIGGER_EXEMPT | Username: regex:^(teacher1|teacher2)@example\.com$ | Resource Type: websocket | Priority: 20
+Action: TRIGGER_EXEMPT | Username: regex:^(teacher1|teacher2)@example\.com$ | Resource Type: xmlhttprequest | Priority: 20
+```
+
+A BLOCK or BLOCKPAGE on a `websocket` rule sends the frame that opened the connection to the
+block page (or `about:blank`), as for other background requests. A connection opened by a web
+worker has no tab to send there; its TRIGGER email is still sent.
+
+To check the rules, open one of the sites on a test device as a student, run `apk update` in
+its terminal, and search the browsing history for TRIGGER.
 
 #### Rule Testing Tips
 
@@ -427,6 +618,18 @@ Verify settings after reload:
 php-fpm8.4 -tt 2>&1 | grep "pm"
 ```
 
+### Which Rule Decided a Request
+
+Each browsing history row records what decided its action (schema 10). View Browsing History
+shows it as **Rule:** with the rule's number and comment, e.g. `Rule: #351 Block anything movie`,
+or `Rule: group list` when a lab's or class's own allow/block list decided it; rows allowed
+by default show no rule. The **Rule** search box finds the rows of one rule (its number, or
+`group`) within the searched date or date range. Rows written before schema 10 and history
+restored from archive files have no rule.
+
+Schema 10 adds the column instantly, however large the table (MariaDB 10.3 or later).
+Until it is applied, history is logged as before, without the rule.
+
 ### Browsing History Growth
 
 The browsing history table `tbl_filter_log` gains a row for every filtered request and OSM
@@ -533,7 +736,7 @@ cd open-screen-monitor
 #mkdir -p /var/www/cert && cp fullchain.pem /var/www/cert/server.cer && cp privkey.pem /var/www/cert/server.key
 
 #install packages, code (/var/www/osm), cert, nginx site, /var/www/osm-data and database
-make install OSM_HOST=osm.yourdomain.com
+make install OSM_HOST=osm.example.com
 
 #add client secret from google, then fix its permissions
 cp /path/to/client_secret.json /var/www/osm-data/
@@ -545,13 +748,13 @@ make check
 
 - HTTPS only: if `/var/www/cert/server.cer` and `server.key` do not exist, `make cert`
   creates a self signed certificate for `OSM_HOST` (default `hostname -f`) with
-  `subjectAltName=DNS:osm.yourdomain.com,DNS:osm`. Chromebooks must trust it, see
+  `subjectAltName=DNS:osm.example.com,DNS:osm`. Chromebooks must trust it, see
   Self Signed Certificate above. To switch to a real certificate later, replace the two
   files and run `service nginx reload`. Use https:// for the OAuth JavaScript origins
   and redirect URIs.
-- Let's Encrypt: `make letsencrypt OSM_HOST=osm.yourdomain.com` (optionally `LE_EMAIL=you@yourdomain.com`)
+- Let's Encrypt: `make letsencrypt OSM_HOST=osm.example.com` (optionally `LE_EMAIL=you@example.com`)
   replaces the self signed certificate with a Let's Encrypt one.
-  - Needs `osm.yourdomain.com` to resolve publicly to your router, and the router to
+  - Needs `osm.example.com` to resolve publicly to your router, and the router to
     forward TCP 80 (and 443 for clients outside) to this server.
   - Port 80 is only open while Let's Encrypt validates: nginx enables a listener that
     serves just `/.well-known/acme-challenge/` and closes it again, both for this first
@@ -577,11 +780,13 @@ make check
 - IPv4-only hosts: if the kernel has no IPv6, the nginx site is installed
   without the `[::]:443` listen line. Force it either way with `NGINX_IPV6=no` or `NGINX_IPV6=yes`.
 - Upgrading, including installs made with older instructions: `git pull`, then
-  `make install` and `make check`. `make install` keeps the existing nginx site, certificate,
+  `make install`, `make schema` and `make check`. `make install` keeps the existing nginx site, certificate,
   database and PHP tuning, and adds what is new. A site whose HTTPS is set up another way (for
   example by certbot's nginx plugin) is detected: its certificate is used and checked, and no
-  self signed one is made. If the schema version changed, sign in as an admin and open
-  `/?route=Admin\Upgrade`. (`make upgrade` only replaces the code.)
+  self signed one is made. `make schema` applies the database schema steps the
+  code needs, the same ones `/?route=Admin\Upgrade` lists; it records each version only after its
+  step succeeds, and stops before steps that rebuild the browsing history table (slow on a large
+  table) unless `ALLOW_SLOW=yes`. (`make upgrade` only replaces the code.)
 - Schema 8 widens the browsing history ids (`tbl_filter_log.id`) from `INT` to
   `BIGINT UNSIGNED`. Ids are never reused, even after old history is archived, and a signed
   `INT` stops at 2,147,483,647; `make check` shows how much is used and warns from 75%.

@@ -7,6 +7,8 @@ class Route {
 	public $title = 'Open Screen Monitor';
 	public $leftHeader = '';
 	public $renderRaw = false;
+	//the top right box (version, schema, Home, Logout, picture); off for pages students see
+	public $showHeaderLinks = true;
 
 	public function getRoutePath(){
 		$path = get_class($this);
@@ -146,6 +148,7 @@ class Route {
 			echo '<div class="header">';
 				echo '<div class="leftHeader">'.$this->leftHeader.'</div>';
 				echo '<h1 style="text-align:center;">'.htmlentities($this->title).'</h1>';
+				if ($this->showHeaderLinks){
 				echo '<div style="display:flex; float:right; padding-top:5px; padding-right:10px;"><div>';
 					$appliedSchema = intval(\OSM\Tools\DB::select('tbl_config',['where'=>'name = :name','bindings'=>[':name'=>'dbSchemaVersion']])[0]['value'] ?? 0);
 					$requiredSchema = \OSM\Route\Admin\Upgrade::DB_SCHEMA_VERSION;
@@ -164,6 +167,10 @@ class Route {
 						}
 					}
 				echo '</div>';
+				} else {
+					//keeps the title centered
+					echo '<div></div>';
+				}
 			echo '</div>';
 			echo '<div class="content">';
 			echo $html;
@@ -263,6 +270,19 @@ class Route {
 		}
 	}
 
+	//the first $length characters of UTF-8 text, without cutting a character in half; uses
+	//PCRE rather than mb_substr(), as the mbstring extension is not one OSM installs
+	public static function shorten($text, $length){
+		$text = (string)$text;
+		$short = @preg_replace('/^(.{0,'.intval($length).'}).*$/su', '$1', $text);
+		//not valid UTF-8 (text from the database always is): cut by bytes and replace the
+		//non-ASCII bytes, so the result is still safe to put in JSON
+		if ($short === null){
+			$short = preg_replace('/[\x80-\xFF]/', '?', substr($text, 0, intval($length)));
+		}
+		return $short;
+	}
+
 	public function testString($data, $value){
 		if (substr($value,0,6) == 'regex:') {
 			$value = substr($value,6);
@@ -272,5 +292,27 @@ class Route {
 		} else {
 			return ($data == $value);
 		}
+	}
+
+	//Subject of a TRIGGER alert email. It names the student, so Gmail and other clients that
+	//thread by subject keep each student's alerts in a thread of their own instead of one
+	//thread for everyone. The address comes from the extension: anything that is not a
+	//printable character is dropped, so it cannot add a header to the email.
+	public static function triggerSubject($username){
+		$username = preg_replace('/[^\x21-\x7E]/', '', (string)$username);
+		$username = substr($username, 0, 128);
+		return 'OSM Trigger Alert: '.($username == '' ? 'unknown user' : $username);
+	}
+
+	//Whether a TRIGGER alert email may go out now for this user and rule, given
+	//triggerEmailInterval; when it may, starts the interval. Always true when the interval is 0.
+	public static function triggerEmailAllowed($username, $ruleID){
+		$interval = intval(\OSM\Tools\Config::get('triggerEmailInterval'));
+		if ($interval <= 0){return true;}
+		//md5: TempDB keys keep only [0-9a-zA-Z/-*], which would merge a.b@ and ab@
+		$key = 'triggeremail/'.md5(strtolower((string)$username)).'-'.intval($ruleID);
+		if (\OSM\Tools\TempDB::get($key) !== null){return false;}
+		\OSM\Tools\TempDB::set($key, '1', $interval);
+		return true;
 	}
 }

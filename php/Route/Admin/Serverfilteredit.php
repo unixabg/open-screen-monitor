@@ -37,6 +37,11 @@ class Serverfilteredit extends \OSM\Tools\Route {
 				'appName' => $_POST['rule']['appName'] ?? '',
 				'comment' => $_POST['rule']['comment'] ?? '',
 			];
+			//Rewrite to (REWRITE rules) comes with schema 11
+			$hasRewrite = \OSM\Tools\DB::hasColumn('tbl_filter_entry', 'rewrite');
+			if ($hasRewrite){
+				$fields['rewrite'] = $_POST['rule']['rewrite'] ?? '';
+			}
 			//a space or tab left in a field (easy to type with Tab, or paste from a spreadsheet)
 			//is invisible in the form but makes the rule never match: a Username of a lone tab
 			//is not empty, so it is compared to every user's email and the rule is skipped
@@ -44,9 +49,37 @@ class Serverfilteredit extends \OSM\Tools\Route {
 				if (is_string($value)){$fields[$name] = trim($value);}
 			}
 
+			//a REWRITE rule that cannot work is not saved: the form is shown again with why
+			$errors = [];
+			if ($fields['action'] == 'REWRITE'){
+				if (!$hasRewrite){
+					$errors[] = 'REWRITE rules need database schema 11 (Admin &gt; Upgrade).';
+				} else {
+					if (substr($fields['url'],0,6) != 'regex:'){
+						$errors[] = 'A REWRITE rule&#039;s URL must be a regex: pattern; its groups ( ) are $1, $2.. in Rewrite to.';
+					} else {
+						try {
+							$compiles = preg_match('/'.str_replace('/','\/',substr($fields['url'],6)).'/', '') !== false;
+						} catch (\Throwable $e){
+							$compiles = false;
+						}
+						if (!$compiles){$errors[] = 'The URL is not a valid regular expression.';}
+					}
+					//an address, or one starting with a group of the URL pattern (e.g. ${1}udm=14$2,
+					//where group 1 is the start of the address); either way a result that is not
+					//an http(s) address is ignored when the rule runs
+					if (!preg_match('#^(https?://|\$[0-9]|\$\{[0-9]+\})#i', $fields['rewrite'] ?? '')){
+						$errors[] = 'Rewrite to must start with https:// or http://, or with a group of the URL pattern such as ${1}.';
+					}
+				}
+			}
+
 			//every rule change goes to the admin log (with who made it, from the session) so a
 			//rule that stops or starts blocking can be traced to the change and the admin
-			if ($id == ''){
+			if (!empty($errors)){
+				//show the form again with what was entered
+				$data = $fields + $data;
+			} elseif ($id == ''){
 				\OSM\Tools\DB::insert('tbl_filter_entry',$fields);
 				$logData = $fields;
 				if ($copyFrom != ''){$logData['copiedFrom'] = $copyFrom;}
@@ -67,10 +100,12 @@ class Serverfilteredit extends \OSM\Tools\Route {
 				}
 			}
 
-			\OSM\Tools\Config::refreshFilter();
+			if (empty($errors)){
+				\OSM\Tools\Config::refreshFilter();
 
-			header('Location: /?route=Admin\\Serverfilter');
-			die();
+				header('Location: /?route=Admin\\Serverfilter');
+				die();
+			}
 		}
 
 
@@ -95,6 +130,9 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		} else {
 			echo '<h1>Add Rule</h1>';
 		}
+		if (!empty($errors ?? [])){
+			echo '<p style="color:#b00;font-weight:bold;">Not saved: '.implode('<br />', $errors).'</p>';
+		}
 		echo '<table>';
 		echo '<tr><td>Enabled</td><td><input name="rule[enabled]" type="checkbox" '.(($data['enabled'] ?? '') == 1 ? 'checked="checked"' : '').' /></td></tr>';
 		echo '<tr><td>Priority</td><td><input name="rule[priority]" type="number" value="'.htmlentities($data['priority'] ?? '').'" /></td></tr>';
@@ -105,10 +143,13 @@ class Serverfilteredit extends \OSM\Tools\Route {
 			}
 			echo '</select></td></tr>';
 		echo '<tr><td>Action</td><td><select name="rule[action]"><option></option>';
-			foreach(['ALLOW','BLOCK','BLOCKPAGE','BLOCKNOTIFY','TRIGGER','TRIGGER_EXEMPT'] as $value){
+			foreach(['ALLOW','BLOCK','BLOCKPAGE','BLOCKNOTIFY','REWRITE','TRIGGER','TRIGGER_EXEMPT'] as $value){
 				echo '<option value="'.$value.'" '.($value == ($data['action'] ?? '') ? 'selected':'').' >'.$value.'</option>';
 			}
 			echo '</select></td></tr>';
+		if (\OSM\Tools\DB::hasColumn('tbl_filter_entry', 'rewrite')){
+			echo '<tr><td>Rewrite to</td><td><input name="rule[rewrite]" style="width:100%;" placeholder="REWRITE only, e.g. https://new.example.com/$1" value="'.htmlentities($data['rewrite'] ?? '').'" /></td></tr>';
+		}
 		echo '<tr><td>Username</td><td><input name="rule[username]" value="'.htmlentities($data['username'] ?? '').'" /></td></tr>';
 		echo '<tr><td>Subnet</td><td><input name="rule[subnet]" maxlength="18" value="'.htmlentities($data['subnet'] ?? '').'" /></td></tr>';
 		echo '<tr><td>Initiator</td><td><input name="rule[initiator]" value="'.htmlentities($data['initiator'] ?? '').'" /></td></tr>';
@@ -127,6 +168,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		// ENABLED
 		echo '<tr class="section"><td colspan="2">Enabled</td></tr>';
 		echo '<tr><th>Purpose</th><td>Toggle rule on or off without deleting it.</td></tr>';
+		echo '<tr><th>With an App Name</th><td>Enabled means <i>offered to teachers</i>: the app is listed in the monitor&#039;s Web Filter and applies to the classes that turned it on. Disabled withdraws it from every class; the classes&#039; choices are kept, so enabling it again restores it for them.</td></tr>';
 
 		// PRIORITY
 		echo '<tr class="section"><td colspan="2">Priority</td></tr>';
@@ -156,6 +198,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		echo '<li><b>main_frame</b> — top-level page navigations only</li>';
 		echo '<li><b>sub_frame</b> — iframes and embedded frames</li>';
 		echo '<li><b>xmlhttprequest</b> — AJAX/API requests</li>';
+		echo '<li><b>websocket</b> — WebSocket connections (<code>ws://</code>, <code>wss://</code>), which browser-based Linux, VMs and web proxies use to reach the internet. Only checked when <code>filterResourceTypes</code> includes <code>websocket</code>. Use a <code>regex:</code> URL: <code>simple:</code> matches only http(s) addresses. A blank Resource Type never covers websocket.</li>';
 		echo '<li><b>image, media, script, stylesheet</b> — specific asset types</li>';
 		echo '<li><b>SCREENSCRAPE</b> — page text content scan instead of URL match. Used with BLOCKPAGE or TRIGGER actions.</li>';
 		echo '</ul></td></tr>';
@@ -166,6 +209,7 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		echo '<tr><th>BLOCK</th><td>Silently cancel the request. No redirect, no notification.</td></tr>';
 		echo '<tr><th>BLOCKPAGE</th><td>Redirect the tab to the OSM block page showing the blocked URL and the rule&#039;s Comment as the reason. Also used with SCREENSCRAPE to block and redirect when a keyword is found on a page.</td></tr>';
 		echo '<tr><th>BLOCKNOTIFY</th><td>Cancel the request and show a Chrome notification. No redirect.</td></tr>';
+		echo '<tr><th>REWRITE</th><td>Send a matching request to another address, made from the request&#039;s address: the URL (a <code>regex:</code> pattern) is applied to it with <b>Rewrite to</b> as the replacement, so <code>$1</code>, <code>$2</code>.. are the pattern&#039;s groups <code>( )</code>. <b>Examples:</b> URL <code>regex:^https://old\.example\.com/(.*)</code>, Rewrite to <code>https://new.example.com/$1</code>; Google AI Mode to the plain Web results: URL <code>regex:(?i)^(https://www\.google\.[a-z.]+/search\?(?:[^#]*&amp;)?)udm=50(&amp;|#|$)</code>, Rewrite to <code>${1}udm=14$2</code>. The request is allowed unchanged instead when the result is not an http(s) address, is the same address, or would match the rule again (which would loop). With an App Name it is a <b>Block for this class</b> option. Needs schema 11.</td></tr>';
 		echo '<tr><th>TRIGGER</th><td>Send an alert email when the URL is visited or a screenscrape keyword is found. Does not block. Set App Name to the destination email address.</td></tr>';
 		echo '<tr><th>TRIGGER_EXEMPT</th><td>Stop TRIGGER processing for this URL. Useful to suppress alerts for specific URLs that would otherwise match a broader TRIGGER rule.</td></tr>';
 
@@ -199,7 +243,8 @@ class Serverfilteredit extends \OSM\Tools\Route {
 		// APP NAME
 		echo '<tr class="section"><td colspan="2">App Name</td></tr>';
 		echo '<tr><th>For TRIGGER</th><td>The email address to send the alert to when the rule fires.<br /><b>Example:</b> <code>support@example.com</code></td></tr>';
-		echo '<tr><th>For ALLOW / BLOCK (app filtering)</th><td>Restrict the rule to a specific app group defined in the filter app list. Only applies in defaultdeny filter mode.</td></tr>';
+		echo '<tr><th>For ALLOW (apps a class can allow)</th><td>Makes the rule part of an app teachers can tick under <b>Apps</b> in the monitor&#039;s Web Filter. It applies only to classes that ticked the app, and only in &quot;Allow only selected apps&quot; mode. Rules with the same App Name form one app.</td></tr>';
+		echo '<tr><th>For BLOCK / BLOCKPAGE / BLOCKNOTIFY (things a class can block)</th><td>Makes the rule part of an option teachers can tick under <b>Block for this class</b> in the monitor&#039;s Web Filter, in either mode. It applies only to classes that ticked it. Leave App Name empty to block for everyone. <b>Example:</b> <code>Google AI Mode</code></td></tr>';
 
 		// COMMENT
 		echo '<tr class="section"><td colspan="2">Comment</td></tr>';
